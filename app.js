@@ -1,7 +1,14 @@
 {
 let tt;
 const $ = i => document.getElementById(i), cv = $('view'), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// c: colour bands from far away to the edge (the first is the background). Dark palettes also set
+// rim: the edge itself, glow: light around the edge, fill: inside the letters, ter: valley, plain and cliff in the tour
 const PALS = [
+  { name: 'Aurora', dark: 1, ink: '#e6f4ff', paper: '#10162e', pop: '#4fe3d2', fill: '#04060f', rim: '#d9fff6', glow: '#1fc9c4', ter: ['#5a4be0', '#0d1a40', '#4fe3d2'], c: ['#080d20', '#143a78', '#1fb3c9', '#c4fff2', '#6f63ff', '#22195c'] },
+  { name: 'Glacier', dark: 1, ink: '#e8f6ff', paper: '#0d1c2b', pop: '#7cd3ff', fill: '#02080d', rim: '#f2fbff', glow: '#2f9de8', ter: ['#2f7fd6', '#0a2436', '#bfeaff'], c: ['#06121c', '#0f4a6b', '#46b8f5', '#eefaff', '#3a73d8', '#0b2444'] },
+  { name: 'Ultraviolet', dark: 1, ink: '#f3ecff', paper: '#1b1236', pop: '#b9a0ff', fill: '#07030f', rim: '#f6e9ff', glow: '#7f4dff', ter: ['#8a5cff', '#1c1046', '#ff8adf'], c: ['#0e0820', '#3a1f94', '#9468ff', '#f1dfff', '#f065cf', '#38105e'] },
+  { name: 'Tidepool', dark: 1, ink: '#e4fff5', paper: '#0a2024', pop: '#54efb6', fill: '#010b0b', rim: '#e9ffe4', glow: '#17c98f', ter: ['#168fb5', '#07302f', '#54efb6'], c: ['#041416', '#0a5a5c', '#2ddea6', '#e4ffdc', '#1d93bd', '#0a2f4c'] },
+  { name: 'Nebula', dark: 1, ink: '#eef0ff', paper: '#141736', pop: '#ff8fdc', fill: '#04040f', rim: '#ffe6f8', glow: '#4a6bff', ter: ['#6d3ad8', '#101a4c', '#45c8ff'], c: ['#0a0b20', '#2a46b0', '#3cc2ff', '#ff86da', '#6d3ad8', '#161b50'] },
   { name: 'Guava', ink: '#2b1036', paper: '#fff6e6', pop: '#ffd23f', c: ['#ff6b5e', '#ffb088', '#fff3d6', '#36c5b5', '#13708f', '#f2417a'] },
   { name: 'Lagoon', ink: '#0b2545', paper: '#fdf9ec', pop: '#ffb703', c: ['#19b5c1', '#a9e8e4', '#fffbea', '#ffd166', '#f7855b', '#1c7fb0'] },
   { name: 'Riso', ink: '#16161d', paper: '#ffffff', pop: '#ffe800', c: ['#ffe800', '#ffffff', '#ff5fb7', '#0078ff', '#ffffff', '#ff7a45'] },
@@ -23,7 +30,7 @@ const FS = `precision highp float;precision highp int;precision highp sampler2D;
 uniform sampler2D uCells,uNear,uOrb;
 uniform vec2 uRes,uC,uOrg,uOff;uniform float uScale,uG,uOut,uMorph,uMu;uniform ivec2 uN;
 uniform int uDeep,uMax,uLen,uE0,uAA;uniform vec2 uH[25];uniform vec3 uPal[6],uInk;uniform vec3 uFit;
-uniform float uField,uFrac,uBail;
+uniform float uField,uFrac,uBail;uniform vec3 uRim,uGlow,uTer[3];uniform float uNight;
 out vec4 o;
 vec2 mul(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
 vec2 dv(vec2 a,vec2 b){return vec2(dot(a,b),a.y*b.x-a.x*b.y)/max(dot(b,b),1e-30);}
@@ -48,8 +55,8 @@ vec3 ramp(float t){t=fract(t)*6.;int i=int(t);float f=t-float(i);return mix(uPal
 // tour view: the size of f as height lines, its angle as spokes
 vec3 terrain(vec2 uv){
   vec2 k,dk;field(uC+uv*uScale,k,dk);float l=log(max(length(k),1e-6)),g=length(dk)/max(length(k),1e-9)*uScale*2./uRes.y;
-  vec3 c=mix(uPal[4],uPal[2],smoothstep(-2.4,1.9,l));float b=abs(fract(l*1.2)-.5)/max(g*1.2,1e-6),a=atan(k.y,k.x)*1.27324,w=abs(fract(a)-.5)/max(g*1.27324,1e-6);
-  float on=smoothstep(1.55,1.2,abs(l+.35));c=mix(c,uPal[5],on*smoothstep(1.7,.6,b));return mix(c,mix(uInk,c,smoothstep(.2,1.3,w)),.35*on);
+  vec3 c=mix(uTer[0],uTer[1],smoothstep(-2.4,1.9,l));float b=abs(fract(l*1.2)-.5)/max(g*1.2,1e-6),a=atan(k.y,k.x)*1.27324,w=abs(fract(a)-.5)/max(g*1.27324,1e-6);
+  float on=smoothstep(1.55,1.2,abs(l+.35));c=mix(c,uTer[2],on*smoothstep(1.7,.6,b));return mix(c,mix(uInk,c,smoothstep(.2,1.3,w)),.35*on);
 }
 vec3 shade(vec2 uv){
   vec2 z=vec2(0),D=vec2(0);float r=0.,mz=1e9,ds=1.;int n=0;bool esc=false;
@@ -80,7 +87,11 @@ vec3 shade(vec2 uv){
   vec2 nrm=dv(z,D);nrm/=max(length(nrm),1e-20);
   float li=dot(nrm,vec2(-.6,.8)),near=1./(1.+px/(uRes.y*.07));
   col*=1.+near*.3*li;col+=near*.16*max(li,0.);
-  return mix(uInk,col,smoothstep(0.,1.1,px));
+  if(uNight>0.){                                                 // dark palettes: colour lives near the edge, open space falls to night
+    float h=px/uRes.y;col=mix(uPal[0],min(col,1.),.07+.8/(1.+h*h*420.+h*9.));
+    col=1.-(1.-col)*(1.-uGlow*(.5/(1.+h*70.)+.14/(1.+h*12.)));
+  }
+  return mix(uRim,col,smoothstep(0.,1.1,px));
 }
 void main(){
   vec3 c=vec3(0);for(int j=0;j<uAA;j++)for(int i=0;i<uAA;i++){vec2 q=gl_FragCoord.xy+(vec2(i,j)+.5)/float(uAA)-.5,uv=(2.*q-uRes)/uRes.y;
@@ -92,7 +103,7 @@ void main(){vec2 p=(position.xy-uC)/uScale;gl_Position=vec4(p.x*uRes.y/uRes.x,p.
 const F2 = `precision highp float;uniform float uT,uSize;uniform vec3 uA,uB;in float vT;out vec4 o;
 void main(){if(vT>uT)discard;float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;o=vec4(r>.66?uB:uA,1);}`;
 function initGL() {
-  for (const k of ['uCells', 'uNear', 'uOrb', 'uRes', 'uC', 'uOrg', 'uOff', 'uScale', 'uG', 'uOut', 'uMorph', 'uMu', 'uN', 'uDeep', 'uMax', 'uLen', 'uE0', 'uAA', 'uH', 'uPal', 'uInk', 'uFit', 'uField', 'uFrac', 'uBail']) U[k] = { value: null };
+  for (const k of ['uCells', 'uNear', 'uOrb', 'uRes', 'uC', 'uOrg', 'uOff', 'uScale', 'uG', 'uOut', 'uMorph', 'uMu', 'uN', 'uDeep', 'uMax', 'uLen', 'uE0', 'uAA', 'uH', 'uPal', 'uInk', 'uRim', 'uGlow', 'uTer', 'uNight', 'uFit', 'uField', 'uFrac', 'uBail']) U[k] = { value: null };
   Object.assign(U.uOff, { value: [0, 0] }); U.uH.value = new Float32Array(50); U.uLen.value = 1; U.uE0.value = 0; U.uBail.value = 1e8; U.uField.value = 0; U.uFrac.value = 1; U.uAA.value = 1;
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const raw = (vertexShader, fragmentShader, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
@@ -113,11 +124,17 @@ function shapeToGPU() {
   const set = (o, a) => { o.geometry.dispose(); o.geometry = new THREE.BufferGeometry(); o.geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(a), 3)); };
   set(traceDots, S.trace); [1, -1].forEach((sg, j) => { const a = []; for (let i = 0; i < S.n; i++) if (S.G[i] === sg) a.push(S.X[i], S.Y[i], i / S.n); set(dots[j], a); });
 }
-function setPal(i) {
-  pal = i; const p = PALS[i], st = document.documentElement.style;
-  st.setProperty('--ink', p.ink); st.setProperty('--paper', p.paper); st.setProperty('--pop', p.pop); st.setProperty('--ground', p.c[0]);
-  if (gl) { U.uPal.value = p.c.flatMap(rgb); U.uInk.value = rgb(p.ink); const I = rgb(p.ink); [[traceDots, I, I], [dots[0], rgb('#ffffff'), I], [dots[1], I, rgb(p.pop)]].forEach(([o, a, b]) => { o.material.uniforms.uA.value = a; o.material.uniforms.uB.value = b; }); }
-  document.querySelectorAll('.sw').forEach((b, j) => b.setAttribute('aria-pressed', j === i)); dirty();
+function setPal(i, keep) {
+  if (!PALS[i]) i = 0; pal = i; const p = PALS[i], st = document.documentElement.style, fill = p.fill || p.ink;
+  document.documentElement.dataset.mode = p.dark ? 'dark' : 'bright'; $('tc').content = p.c[0];
+  for (const [k, v] of [['ink', p.ink], ['paper', p.paper], ['pop', p.pop], ['ground', p.c[0]]]) st.setProperty('--' + k, v);
+  if (gl) {
+    U.uPal.value = p.c.flatMap(rgb); U.uInk.value = rgb(fill); U.uRim.value = rgb(p.rim || p.ink); U.uGlow.value = rgb(p.glow || '#000000'); U.uNight.value = p.dark ? 1 : 0; U.uTer.value = (p.ter || [p.c[4], p.c[2], p.c[5]]).flatMap(rgb);
+    const I = rgb(fill), P = rgb(p.pop), W = rgb('#ffffff'), T = p.dark ? P : I;
+    [[traceDots, T, T], [dots[0], W, I], [dots[1], p.dark ? P : I, p.dark ? I : P]].forEach(([o, a, b]) => { o.material.uniforms.uA.value = a; o.material.uniforms.uB.value = b; });
+  }
+  if (keep) try { localStorage.setItem('wordbrot-look', p.name); } catch {}
+  document.querySelectorAll('.sw').forEach((b, j) => b.setAttribute('aria-pressed', j === i)); lens(); dirty();
 }
 
 // ---------- text, emoji and shapes -> mask ----------
@@ -320,7 +337,7 @@ function kAt(px, py) {
   const F = fval(S, toNum(cx) + u, toNum(cy) + v); return [F.re, F.im];
 }
 function lens() {
-  if (!julia) return; const [a, b] = kAt(...(ptr || [innerWidth / 2, innerHeight / 2])), C = PALS[pal].c.map(h => rgb(h).map(v => v * 255)), I = rgb(PALS[pal].ink).map(v => v * 255), d = jd.data;
+  if (!julia) return; const [a, b] = kAt(...(ptr || [innerWidth / 2, innerHeight / 2])), C = PALS[pal].c.map(h => rgb(h).map(v => v * 255)), I = rgb(PALS[pal].fill || PALS[pal].ink).map(v => v * 255), d = jd.data;
   for (let j = 0; j < 132; j++) for (let i = 0; i < 132; i++) {
     let x = (i - 66) / 41, y = (66 - j) / 41, n = 0, r = 0; for (; n < 90; n++) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; r = x * x + y * y; if (r > 400) break; }
     const o = 4 * (j * 132 + i); let c = I; if (n < 90) { const t = Math.log(1 + Math.max(0, n + 1.6 - Math.log2(Math.log(r)))) * 1.7 % 6, q = Math.floor(t), f = t - q; c = C[q].map((v, z) => v + (C[(q + 1) % 6][z] - v) * f); }
@@ -397,10 +414,10 @@ $('dive').onclick = () => dive ? stopAuto() : startDive();
 $('home').onclick = () => { goHome(true); Music.go('home', -1); }; $('zin').onclick = () => push(.4); $('zout').onclick = () => push(2.5);
 $('morph').onclick = () => { goHome(false); Object.assign(V, DONE); forming = 0; Music.go('morph', 1); morph = 0; morphing = 1; };
 $('julia').onclick = () => { julia = !julia; $('julia').setAttribute('aria-pressed', julia); $('lens').hidden = !julia; lens(); if (!dive) Music.go(julia ? 'julia' : 'home', julia ? 1 : 0); };
-$('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * WORDS.length)]; while (w === label); let p; do p = Math.floor(Math.random() * PALS.length); while (p === pal); setPal(p); $('word').value = w; setWord(w, true); };
+$('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * WORDS.length)]; while (w === label); let p; do p = Math.floor(Math.random() * PALS.length); while (p === pal || !PALS[p].dark !== !PALS[pal].dark); setPal(p, true); $('word').value = w; setWord(w, true); };
 $('tools').addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { $('word').value = ''; label = ''; build(shapeMask(b.dataset.shape)); } });
 $('bloom').addEventListener('change', () => maskNow && build(maskNow, false));
-PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%)`; b.append(d); b.onclick = () => setPal(i); $('sws').append(b); });
+PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.dark ? `${p.c[0]} 0 36%,${p.pop} 36% 66%,${p.c[4]} 66%` : `${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%`})`; b.append(d); b.onclick = () => setPal(i, true); $(p.dark ? 'swd' : 'swb').append(b); });
 $('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = (innerHeight <= 460 ? 10 : $('dock').offsetHeight + 28) + 'px'; };
 cv.addEventListener('pointerdown', () => { $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false); });
 let quiet = false; try { quiet = localStorage.getItem('wordbrot-quiet') === '1'; } catch {}
@@ -411,7 +428,7 @@ $('vol').oninput = () => Music.volume(+$('vol').value); document.addEventListene
 const pc = $('pad').getContext('2d', { willReadFrequently: true }); let pen = null;
 $('draw').onclick = () => $('dd').showModal(); $('cancel').onclick = () => $('dd').close(); $('clr').onclick = () => pc.clearRect(0, 0, 800, 500);
 const padAt = e => { const r = $('pad').getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 800, (e.clientY - r.top) / r.height * 500]; };
-const stroke = (a, b) => { pc.lineWidth = 54; pc.lineCap = 'round'; pc.strokeStyle = '#1c1022'; pc.beginPath(); pc.moveTo(...a); pc.lineTo(b[0] + .01, b[1]); pc.stroke(); };
+const stroke = (a, b) => { pc.lineWidth = 54; pc.lineCap = 'round'; pc.strokeStyle = PALS[pal].dark ? PALS[pal].pop : '#1c1022'; pc.beginPath(); pc.moveTo(...a); pc.lineTo(b[0] + .01, b[1]); pc.stroke(); };
 $('pad').addEventListener('pointerdown', e => { $('pad').setPointerCapture(e.pointerId); pen = padAt(e); stroke(pen, pen); });
 $('pad').addEventListener('pointermove', e => { if (pen) { const p = padAt(e); stroke(pen, p); pen = p; } }); $('pad').addEventListener('pointerup', () => pen = null);
 $('use').onclick = () => { const c = document.createElement('canvas'); c.width = 860; c.height = 560; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage($('pad'), 30, 30); if (build(grab(x, c, 230))) { $('word').value = ''; label = ''; $('dd').close(); } };
@@ -422,7 +439,7 @@ cv.addEventListener('webglcontextrestored', () => { anchor = null; dirty(); });
 addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && h.toUpperCase() !== label.toUpperCase()) { $('word').value = h.toUpperCase(); setWord(h.toUpperCase(), true); } });
 
 async function start(d) {
-  if (gl) initGL(); resize(); setPal(d.pal | 0);
+  if (gl) initGL(); resize(); let look = ''; try { look = localStorage.getItem('wordbrot-look'); } catch {} setPal(d.pal ?? Math.max(0, PALS.findIndex(p => p.name === look)));
   let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
   await Promise.race([document.fonts.load("100px 'Titan One'"), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
   const w = d.word || h.toUpperCase() || 'HELLO'; if (d.bloom) $('bloom').value = d.bloom; $('word').value = w; setWord(w, false); let seen = !!d.word; try { seen ||= !!localStorage.getItem('wordbrot-toured'); } catch {} if (!seen) goTour(0); else if (!d.word && !still) forming = 1e-6; requestAnimationFrame(tick);
