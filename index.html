@@ -66,7 +66,11 @@ dialog button{background:#fff;color:#1c1022;border:2px solid var(--ink)}
 dialog button.go{background:var(--ink);color:var(--paper)}
 a{color:inherit}
 @media(max-width:560px){#dive{padding:0 14px}#dive span{display:none}#dive{width:58px}h1{font-size:19px;padding:14px 12px}#mag{font-size:20px}#fact{font-size:13px}#lens{width:104px;top:104px}#lens canvas{width:104px;height:104px}#dock{bottom:10px}}
-@media(max-height:460px){#lens{display:none}#dock{padding:8px;gap:6px}}
+@media(max-width:360px){h1{font-size:16px;padding:16px 10px}#left{gap:6px}header{left:10px;right:10px;gap:6px}#depth{padding:8px 10px}#dots{visibility:hidden}#tour{padding:14px 16px}#tour p{font-size:16px}}
+@media(max-height:460px){#lens{display:none}#dock{padding:8px;gap:6px}
+#tour{left:auto;right:12px;top:10px;bottom:16px;transform:none;width:min(46%,420px);overflow-y:auto;display:flex;flex-direction:column;justify-content:space-between;padding:14px 16px}#tour p{font-size:16px;min-height:0}#tour h2{font-size:22px}#dots{display:none}#tour .row{justify-content:flex-end}
+body:has(#tour:not([hidden])) #depth{visibility:hidden}
+#tune{left:12px;transform:none;max-height:calc(100% - 20px);overflow-y:auto;gap:4px;padding:10px 16px;z-index:2}}
 </style>
 </head>
 <body>

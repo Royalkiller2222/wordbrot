@@ -151,10 +151,11 @@ function build(mask, fly = true) {
   S = T; maskNow = mask; anchor = dive = null; setDive(false); if (gl) shapeToGPU();
   setHome(); goHome(false); morph = 1; morphing = 0; Object.assign(V, DONE); forming = fly && !still ? 1e-6 : 0; if (tour < 0) Music.go(forming ? 'form' : 'home', forming ? 1 : 0); return true;
 }
-function setHome() {
-  const [x0, y0, x1, y1] = S.box, asp = innerWidth / innerHeight, dock = ($('dock').offsetHeight || $('tour').offsetHeight || 150) + 16, top = 86, room = Math.max(.35, (innerHeight - dock - top) / innerHeight);
-  const m = S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / room * 1.06, ((x1 - x0) / 2 + m) / asp * 1.05);
-  home = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - sc * (dock - top) / innerHeight, s: sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k: 1.15 / Math.max((y1 - y0) / 2, (x1 - x0) / 4) };
+function setHome() {                                // frame the word in whatever space the panels leave free
+  const [x0, y0, x1, y1] = S.box, W = innerWidth, H = innerHeight, side = H <= 460 && !$('tour').hidden, top = side ? 76 : 86;
+  const right = side ? $('tour').offsetWidth + 16 : 0, dock = side ? 12 : ($('dock').offsetHeight || $('tour').offsetHeight || 150) + 16;
+  const m = S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / Math.max(.3, (H - dock - top) / H) * 1.06, ((x1 - x0) / 2 + m) / ((W - right) / H) * 1.05);
+  home = { x: (x0 + x1) / 2 + sc * right / H, y: (y0 + y1) / 2 - sc * (dock - top) / H, s: sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k: 1.15 / Math.max((y1 - y0) / 2, (x1 - x0) / 4), right };
 }
 let flyHome = 0;
 function goHome(smooth) { setDive(false); if (smooth && !still && scale < home.s * .9) flyHome = 1; else { cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty(); }
@@ -307,6 +308,7 @@ function readout() {
   if (z < 1000) m.textContent = (z < 10 ? z.toFixed(1).replace('.0', '') : Math.round(z)) + '×'; else if (e < 6) m.textContent = (+z.toPrecision(2)).toLocaleString('en') + '×'; else { m.append((z / 10 ** e).toFixed(1) + ' × 10', Object.assign(document.createElement('sup'), { textContent: e })); }
   const w = 1.27e7 / z; let f = 'Type a word, then dive in';
   if (z > 1.5) { if (w > 8e-16) { const b = SIZES.reduce((a, c) => Math.abs(Math.log(c[0] / w)) < Math.abs(Math.log(a[0] / w)) ? c : a); f = `If the word were as wide as Earth, this view is about the size of ${b[1]}`; } else if (w > 1.6e-35) f = 'If the word were as wide as Earth, you’d be inside a proton'; else { const n = Math.max(1, Math.round(Math.log10(1.6e-35 / w))); f = `${n} ${n === 1 ? 'zero' : 'zeros'} smaller than the Planck length, and still going`; }; }
+  if (innerWidth < 560) f = f.replace('If the word were as wide as Earth, this view is about the size of', 'On an Earth-sized word, you’d see').replace('If the word were as wide as Earth, you’d be', 'On an Earth-sized word, you’re').replace(', and still going', '');
   if (f !== hud) $('fact').textContent = hud = f;
 }
 
@@ -354,7 +356,7 @@ function goTour(i) {
   $('dock').hidden = true; $('tour').hidden = false; $('tt').textContent = q.t(); $('tp').textContent = q.p(); $('dots').innerHTML = STEPS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
   $('back').hidden = !i; $('next').textContent = i < STEPS.length - 1 ? 'Next' : 'Dive in'; setHome();
   let to = [home.x, home.y, home.s];
-  if (q.zoom) { const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2; const b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a); to = [b[0], b[1] - S.s * .5, S.s * 1.7]; }
+  if (q.zoom) { const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2; const b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a); const z = S.s * 1.7; to = [b[0] + z * home.right / innerHeight, b[1] - S.s * .5, z]; }
   const at = [toNum(cx), toNum(cy), scale]; if (at.some((v, j) => Math.abs(v - to[j]) > 1e-6)) { if (still || scale < 1e-5) { cx = toFix(to[0]); cy = toFix(to[1]); scale = want = to[2]; } else tw = { a: at, b: to, t: 0 }; }
   Music.go(q.m, 1); dirty();
 }
@@ -399,7 +401,8 @@ $('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * W
 $('tools').addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { $('word').value = ''; label = ''; build(shapeMask(b.dataset.shape)); } });
 $('bloom').addEventListener('change', () => maskNow && build(maskNow, false));
 PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%)`; b.append(d); b.onclick = () => setPal(i); $('sws').append(b); });
-$('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = $('dock').offsetHeight + 28 + 'px'; };
+$('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = (innerHeight <= 460 ? 10 : $('dock').offsetHeight + 28) + 'px'; };
+cv.addEventListener('pointerdown', () => { $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false); });
 let quiet = false; try { quiet = localStorage.getItem('wordbrot-quiet') === '1'; } catch {}
 const showSnd = () => $('snd').setAttribute('aria-pressed', !quiet); showSnd();
 $('snd').onclick = () => { quiet = !quiet; showSnd(); quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-quiet', quiet ? '1' : '0'); } catch {} };
@@ -413,7 +416,7 @@ $('pad').addEventListener('pointerdown', e => { $('pad').setPointerCapture(e.poi
 $('pad').addEventListener('pointermove', e => { if (pen) { const p = padAt(e); stroke(pen, p); pen = p; } }); $('pad').addEventListener('pointerup', () => pen = null);
 $('use').onclick = () => { const c = document.createElement('canvas'); c.width = 860; c.height = 560; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage($('pad'), 30, 30); if (build(grab(x, c, 230))) { $('word').value = ''; label = ''; $('dd').close(); } };
 function toast(m, ms = 3500) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, ms); }
-function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && Math.abs(scale / home.s - 1) < .01; if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (at) goHome(false); } dirty(); }
+function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && (tour >= 0 || Math.abs(scale / home.s - 1) < .01); if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (tour >= 0) { tw = null; goTour(tour); } else if (at) goHome(false); } dirty(); }
 addEventListener('resize', resize);
 cv.addEventListener('webglcontextrestored', () => { anchor = null; dirty(); });
 addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && h.toUpperCase() !== label.toUpperCase()) { $('word').value = h.toUpperCase(); setWord(h.toUpperCase(), true); } });
