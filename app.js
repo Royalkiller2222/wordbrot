@@ -1,0 +1,430 @@
+{
+let tt;
+const $ = i => document.getElementById(i), cv = $('view'), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const PALS = [
+  { name: 'Guava', ink: '#2b1036', paper: '#fff6e6', pop: '#ffd23f', c: ['#ff6b5e', '#ffb088', '#fff3d6', '#36c5b5', '#13708f', '#f2417a'] },
+  { name: 'Lagoon', ink: '#0b2545', paper: '#fdf9ec', pop: '#ffb703', c: ['#19b5c1', '#a9e8e4', '#fffbea', '#ffd166', '#f7855b', '#1c7fb0'] },
+  { name: 'Riso', ink: '#16161d', paper: '#ffffff', pop: '#ffe800', c: ['#ffe800', '#ffffff', '#ff5fb7', '#0078ff', '#ffffff', '#ff7a45'] },
+  { name: 'Harbour', ink: '#fff4dc', paper: '#0e2c4d', pop: '#ffb84d', c: ['#174a7c', '#0c2a4a', '#e4572e', '#ffb84d', '#2f9aa0', '#0f3963'] },
+  { name: 'Marigold', ink: '#4a0d24', paper: '#fff8e1', pop: '#ff9d5c', c: ['#ffc531', '#fff0b8', '#ff7f3f', '#c4264e', '#ff9d9d', '#fff0b8'] },
+];
+const WORDS = ['HELLO', 'INFINITY', 'WOW', 'CHAOS', 'BOO!', 'DEEPER', 'PIZZA', 'ZOOM', 'MATHS', 'ODD', 'i²=-1', '🐙', '🦖', '🍄', '🐝', '♫', '&', '∞', 'YES & NO', 'BIG BANG', 'HI MUM'];
+let S, maskNow, pal = 0, home, cx = 0n, cy = 0n, scale = 1, want = 1, anchor = null, morph = 1, morphing = 0, dive = null, julia = false, label = 'HELLO';
+
+// what the forming sequence shows right now: outline, zeros, poles, height map, fractal, rounds of z²+k
+const DONE = { trace: 0, zero: 0, pole: 0, line: 1, field: 0, frac: 1, iter: 400 }, V = { ...DONE };
+let forming = 0, tour = -1, tw = null, rounds = 0;
+
+// ---------- Three.js renderer ----------
+let gl = null, rd = null;
+try { rd = new THREE.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); rd.autoClear = false; rd.setPixelRatio(1); gl = rd.getContext(); } catch { toast('This page needs WebGL 2 and Three.js, and one of them did not load.', 1e9); }
+const VS = `in vec3 position;void main(){gl_Position=vec4(position.xy,0,1);}`;
+const FS = `precision highp float;precision highp int;precision highp sampler2D;
+uniform sampler2D uCells,uNear,uOrb;
+uniform vec2 uRes,uC,uOrg,uOff;uniform float uScale,uG,uOut,uMorph,uMu;uniform ivec2 uN;
+uniform int uDeep,uMax,uLen,uE0,uAA;uniform vec2 uH[25];uniform vec3 uPal[6],uInk;uniform vec3 uFit;
+uniform float uField,uFrac,uBail;
+out vec4 o;
+vec2 mul(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
+vec2 dv(vec2 a,vec2 b){return vec2(dot(a,b),a.y*b.x-a.x*b.y)/max(dot(b,b),1e-30);}
+float ex2(int e){return e<-126?0.:uintBitsToFloat(uint(min(e,127)+127)<<23);}
+vec4 cell(int i){return texelFetch(uCells,ivec2(i&2047,i>>11),0);}
+vec2 orb(int i){return texelFetch(uOrb,ivec2(i&1023,i>>10),0).rg;}
+// k=f(c) and f'(c): a short power series for far charges, exact factors for near ones
+void field(vec2 c,out vec2 k,out vec2 dk){
+  vec2 q=(c-uOrg)/uG;ivec2 id=ivec2(floor(q));
+  if(id.x<0||id.y<0||id.x>=uN.x||id.y>=uN.y){k=vec2(uOut,0);dk=vec2(0);return;}
+  vec2 d=q-vec2(id)-.5;int b=(id.y*uN.x+id.x)*6;vec4 h=cell(b);
+  vec2 P=vec2(0),Q=vec2(0);
+  for(int j=5;j>=1;j--){vec4 t=cell(b+j);Q=mul(Q,d)+P;P=mul(P,d)+t.zw;Q=mul(Q,d)+P;P=mul(P,d)+t.xy;}
+  Q=mul(Q,d)+P;P=mul(P,d)+h.zw;
+  vec2 p=vec2(1,0);int s=int(h.x),e=s+int(h.y);
+  for(int i=s;i<e;i++){vec3 t=texelFetch(uNear,ivec2(i&2047,i>>11),0).xyz;vec2 r=d-t.xy;float m=max(dot(r,r),1e-12);vec2 v=vec2(r.x,-r.y)/m;
+    if(t.z>0.)p=mul(p,r);else p=mul(p,v);Q+=t.z*v;}
+  k=mul(p,exp(min(P.x,40.))*vec2(cos(P.y),sin(P.y)));dk=mul(k,Q)/uG;
+  vec2 a=min(q,vec2(uN)-q);float f=smoothstep(0.,4.,min(a.x,a.y));k=mix(vec2(uOut,0),k,f);dk*=f;
+}
+vec3 ramp(float t){t=fract(t)*6.;int i=int(t);float f=t-float(i);return mix(uPal[i%6],uPal[(i+1)%6],f*f*(3.-2.*f));}
+// tour view: the size of f as height lines, its angle as spokes
+vec3 terrain(vec2 uv){
+  vec2 k,dk;field(uC+uv*uScale,k,dk);float l=log(max(length(k),1e-6)),g=length(dk)/max(length(k),1e-9)*uScale*2./uRes.y;
+  vec3 c=mix(uPal[4],uPal[2],smoothstep(-2.4,1.9,l));float b=abs(fract(l*1.2)-.5)/max(g*1.2,1e-6),a=atan(k.y,k.x)*1.27324,w=abs(fract(a)-.5)/max(g*1.27324,1e-6);
+  float on=smoothstep(1.55,1.2,abs(l+.35));c=mix(c,uPal[5],on*smoothstep(1.7,.6,b));return mix(c,mix(uInk,c,smoothstep(.2,1.3,w)),.35*on);
+}
+vec3 shade(vec2 uv){
+  vec2 z=vec2(0),D=vec2(0);float r=0.,mz=1e9,ds=1.;int n=0;bool esc=false;
+  if(uDeep==0){
+    vec2 c=uC+uv*uScale,k,dk;field(c,k,dk);
+    if(uMorph<1.){vec2 m=(c-uFit.xy)*uFit.z-vec2(.55,0);float w=uMorph*uMorph*uMorph;k=mix(m,k,w);dk=mix(vec2(uFit.z,0),dk,w);}
+    dk*=uScale;if(!(dot(k,k)<1e12))k=vec2(1e6,0);
+    for(n=0;n<uMax;n++){D=2.*mul(z,D)+dk;z=mul(z,z)+k;r=dot(z,z);mz=min(mz,r);if(r>uBail){esc=true;break;}}
+  }else{
+    // perturbation: follow a high-precision orbit, track only the scaled difference w*2^e
+    vec2 u=uv+uOff,kk=vec2(0),kd=vec2(0);
+    for(int j=24;j>=1;j--){kd=mul(kd,u)+kk;kk=mul(kk,u)+uH[j];}
+    kd=mul(kd,u)+kk;kk=mul(kk,u);
+    vec2 w=vec2(0),Z=vec2(0);int e=uE0,m=0;float s=ex2(e),kf=1.;
+    for(n=0;n<uMax;n++){
+      D=2.*mul(Z+s*w,D)+kd*kf;w=mul(2.*Z+s*w,w)+kk*kf;m++;
+      Z=orb(m);vec2 d=s*w;z=Z+d;r=dot(z,z);mz=min(mz,r);
+      if(r>1e8){esc=true;ds=s;break;}
+      float az=max(abs(z.x),abs(z.y));
+      if(m>=uLen-1||az<max(abs(d.x),abs(d.y))){int e2=int(floor(log2(max(az,1e-36))));D*=ex2(e-e2);e=e2;s=ex2(e);w=z/s;kf=ex2(uE0-e);m=0;Z=vec2(0);}
+      else if(max(abs(w.x),abs(w.y))>1e6){w*=ex2(-20);D*=ex2(-20);e+=20;s=ex2(e);kf=ex2(uE0-e);}
+    }
+  }
+  if(!esc)return mix(uInk,mix(uInk,uPal[4],.55),.42*pow(clamp(mz,0.,1.),.55));
+  float R=sqrt(r),mu=float(n)+1.-log2(log(R)/9.21034),l=length(D)*ds;
+  float px=R*log(R)/max(l,1e-30)*uRes.y*.5;                       // distance to the set, in pixels
+  float x=max(mu-uMu,0.);vec3 col=ramp(.27*log(1.+x*.55)+.0105*x);
+  vec2 nrm=dv(z,D);nrm/=max(length(nrm),1e-20);
+  float li=dot(nrm,vec2(-.6,.8)),near=1./(1.+px/(uRes.y*.07));
+  col*=1.+near*.3*li;col+=near*.16*max(li,0.);
+  return mix(uInk,col,smoothstep(0.,1.1,px));
+}
+void main(){
+  vec3 c=vec3(0);for(int j=0;j<uAA;j++)for(int i=0;i<uAA;i++){vec2 q=gl_FragCoord.xy+(vec2(i,j)+.5)/float(uAA)-.5,uv=(2.*q-uRes)/uRes.y;
+    vec3 s=uPal[0];if(uFrac<1.&&uField>0.)s=mix(s,terrain(uv),uField);if(uFrac>0.)s=mix(s,shade(uv),uFrac);c+=pow(s,vec3(2.));}
+  o=vec4(sqrt(c/float(uAA*uAA)),1);}`;
+const U = {}; let scene, copyScene, dotScene, cam, low, dots, traceDots;
+const V2 = `uniform vec2 uC,uRes;uniform float uScale,uT,uSize;in vec3 position;out float vT;
+void main(){vec2 p=(position.xy-uC)/uScale;gl_Position=vec4(p.x*uRes.y/uRes.x,p.y,0,1);vT=position.z;gl_PointSize=uSize;}`;
+const F2 = `precision highp float;uniform float uT,uSize;uniform vec3 uA,uB;in float vT;out vec4 o;
+void main(){if(vT>uT)discard;float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;o=vec4(r>.66?uB:uA,1);}`;
+function initGL() {
+  for (const k of ['uCells', 'uNear', 'uOrb', 'uRes', 'uC', 'uOrg', 'uOff', 'uScale', 'uG', 'uOut', 'uMorph', 'uMu', 'uN', 'uDeep', 'uMax', 'uLen', 'uE0', 'uAA', 'uH', 'uPal', 'uInk', 'uFit', 'uField', 'uFrac', 'uBail']) U[k] = { value: null };
+  Object.assign(U.uOff, { value: [0, 0] }); U.uH.value = new Float32Array(50); U.uLen.value = 1; U.uE0.value = 0; U.uBail.value = 1e8; U.uField.value = 0; U.uFrac.value = 1; U.uAA.value = 1;
+  const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const raw = (vertexShader, fragmentShader, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+  const full = m => { const o = new THREE.Mesh(tri, m), q = new THREE.Scene(); o.frustumCulled = false; q.add(o); return q; };
+  cam = new THREE.Camera(); low = new THREE.WebGLRenderTarget(64, 64, { depthBuffer: false });
+  scene = full(raw(VS, FS, U)); copyScene = full(raw(VS, 'precision highp float;uniform sampler2D t;uniform vec2 r;out vec4 o;void main(){o=texture(t,gl_FragCoord.xy/r);}', { t: { value: low.texture }, r: { value: [1, 1] } }));
+  dotScene = new THREE.Scene(); const mk = () => { const o = new THREE.Points(new THREE.BufferGeometry(), raw(V2, F2, { uC: U.uC, uScale: U.uScale, uRes: { value: [1, 1] }, uT: { value: 0 }, uSize: { value: 1 }, uA: { value: [1, 1, 1] }, uB: { value: [0, 0, 0] } })); o.frustumCulled = false; dotScene.add(o); return o; };
+  traceDots = mk(); dots = [mk(), mk()];                                     // outline, zeros, poles
+}
+function upload(name, w, data, rg) {
+  U[name].value?.dispose(); const t = new THREE.DataTexture(data, w, data.length / (rg ? 2 : 4) / w, rg ? THREE.RGFormat : THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; U[name].value = t;
+}
+const SET = (k, v) => { U[k].value = v; }, SETV = (k, ...v) => { U[k].value = v; };
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+function shapeToGPU() {
+  const g = S.grid; upload('uCells', g.TW, g.cells); upload('uNear', g.TW, g.near);
+  U.uOrg.value = [g.gx, g.gy]; U.uG.value = g.g; U.uN.value = [g.nx, g.ny]; U.uOut.value = Math.exp(S.C); upload('uOrb', 1024, new Float32Array(2048), true);
+  const set = (o, a) => { o.geometry.dispose(); o.geometry = new THREE.BufferGeometry(); o.geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(a), 3)); };
+  set(traceDots, S.trace); [1, -1].forEach((sg, j) => { const a = []; for (let i = 0; i < S.n; i++) if (S.G[i] === sg) a.push(S.X[i], S.Y[i], i / S.n); set(dots[j], a); });
+}
+function setPal(i) {
+  pal = i; const p = PALS[i], st = document.documentElement.style;
+  st.setProperty('--ink', p.ink); st.setProperty('--paper', p.paper); st.setProperty('--pop', p.pop); st.setProperty('--ground', p.c[0]);
+  if (gl) { U.uPal.value = p.c.flatMap(rgb); U.uInk.value = rgb(p.ink); const I = rgb(p.ink); [[traceDots, I, I], [dots[0], rgb('#ffffff'), I], [dots[1], I, rgb(p.pop)]].forEach(([o, a, b]) => { o.material.uniforms.uA.value = a; o.material.uniforms.uB.value = b; }); }
+  document.querySelectorAll('.sw').forEach((b, j) => b.setAttribute('aria-pressed', j === i)); dirty();
+}
+
+// ---------- text, emoji and shapes -> mask ----------
+const FONT = "'Titan One',Rubik,'Arial Black',system-ui,sans-serif";
+function textMask(str) {
+  const H = 190, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), gap = H * .055;
+  x.font = `${H}px ${FONT}`;
+  const seg = s => /^[\u0020-\u024f\u2010-\u2bff]*$/.test(s) ? [...s] : globalThis.Intl?.Segmenter && !/[\u0590-\u0dff]/.test(s) ? [...new Intl.Segmenter().segment(s)].map(q => q.segment) : [s];
+  const wid = s => seg(s).reduce((a, g) => a + x.measureText(g).width + gap, -gap);
+  const ws = str.split(/\s+/).filter(Boolean), W = innerWidth, V = Math.max(120, innerHeight - 260); let best = null;
+  for (let m = 0; m < 1 << Math.min(ws.length - 1, 5); m++) {          // choose the line breaks that make the biggest letters
+    const L = [ws[0]]; ws.slice(1).forEach((q, i) => m >> i & 1 ? L.push(q) : L[L.length - 1] += ' ' + q);
+    const w = Math.max(...L.map(wid)), k = Math.min(W / w, V / (L.length * H * .95)); if (!best || k > best.k) best = { k, L, w };
+  }
+  const { L, w } = best, pad = 30; c.width = Math.ceil(w + 2 * pad); c.height = Math.ceil(L.length * H * .95 + H * .5 + 2 * pad);
+  x.font = `${H}px ${FONT}`; x.textBaseline = 'alphabetic'; x.fillStyle = '#000';
+  L.forEach((l, i) => { let X = pad + (w - wid(l)) / 2; for (const g of seg(l)) { x.fillText(g, X, pad + H * (1.02 + .95 * i)); X += x.measureText(g).width + gap; } });
+  return grab(x, c, H * .72);
+}
+function shapeMask(name) {
+  const P = { heart: 'M150 275C30 185 10 130 10 88C10 40 48 12 86 12C116 12 138 28 150 52C162 28 184 12 214 12C252 12 290 40 290 88C290 130 270 185 150 275Z',
+    star: 'M150 8L190 102L292 110L214 176L238 276L150 222L62 276L86 176L8 110L110 102Z',
+    cat: 'M52 14L112 62Q150 50 188 62L248 14Q268 80 262 130C280 210 220 270 150 270S20 210 38 130Q32 80 52 14ZM100 128A20 24 0 1 0 100.100 128ZM200 128A20 24 0 1 0 200.100 128ZM132 196L168 196L150 218Z' }[name];
+  const c = document.createElement('canvas'); c.width = 360; c.height = 340; const x = c.getContext('2d', { willReadFrequently: true }); x.translate(30, 28); x.fill(new Path2D(P), 'evenodd'); return grab(x, c, 150);
+}
+function grab(x, c, U) { const d = x.getImageData(0, 0, c.width, c.height).data, a = new Float32Array(c.width * c.height); for (let i = 0; i < a.length; i++) a[i] = d[4 * i + 3] / 255; return { a, w: c.width, h: c.height, U }; }
+
+function build(mask, fly = true) {
+  const s = .055 + .13 * (+$('bloom').value / 100) ** 1.3, T = buildShape(mask, s);
+  if (!T) { toast('That one has nothing to outline. Try something chunkier.'); return false; }
+  S = T; maskNow = mask; anchor = dive = null; setDive(false); if (gl) shapeToGPU();
+  setHome(); goHome(false); morph = 1; morphing = 0; Object.assign(V, DONE); forming = fly && !still ? 1e-6 : 0; if (tour < 0) Music.go(forming ? 'form' : 'home', forming ? 1 : 0); return true;
+}
+function setHome() {
+  const [x0, y0, x1, y1] = S.box, asp = innerWidth / innerHeight, dock = ($('dock').offsetHeight || $('tour').offsetHeight || 150) + 16, top = 86, room = Math.max(.35, (innerHeight - dock - top) / innerHeight);
+  const m = S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / room * 1.06, ((x1 - x0) / 2 + m) / asp * 1.05);
+  home = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - sc * (dock - top) / innerHeight, s: sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k: 1.15 / Math.max((y1 - y0) / 2, (x1 - x0) / 4) };
+}
+let flyHome = 0;
+function goHome(smooth) { setDive(false); if (smooth && !still && scale < home.s * .9) flyHome = 1; else { cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty(); }
+function setWord(w, fly) { w = w.trim().slice(0, 24); if (!w) return; if (build(textMask(w), fly)) { label = w; try { if (/^[A-Z0-9-]{1,24}$/i.test(w)) location.replace('#' + w.toUpperCase()); else if (location.hash) location.replace('#'); } catch {} } }
+
+// ---------- anchors: the high-precision reference for deep views ----------
+const corner = () => Math.hypot(1, cv.width / cv.height);
+const need = () => Math.ceil(-Math.log2(scale)) + 70;
+function makeAnchor() {
+  const R = corner(), P = Math.min(FP, Math.ceil((need() + 30) / 64) * 64); let ax = cx, ay = cy, K, O, on = null, PP = P;
+  if (dive && dive.S === S) { const ox = toNum(cx - dive.cx) / scale, oy = toNum(cy - dive.cy) / scale; if (Math.hypot(ox, oy) < 6) on = dive.refine(need() + 20); }
+  let max = 6000, seen = [];
+  if (on) { ax = on.cx; ay = on.cy; PP = FP + 64; O = on.O ??= new Orbit(on.K, PP); K = on.K; }
+  else { K = fbig(S, ax, ay, P); O = new Orbit(K, P); }
+  let T, off, span = 1;
+  for (let pass = 0; ; pass++) {
+    T = taylor(S, toNum(ax), toNum(ay), 24); off = [toNum(cx - ax) / scale, toNum(cy - ay) / scale]; O.extend(max);
+    const J = 6, best = { n: O.done ? O.re.length : max, u: 0, v: 0 }, m = 12, asp = cv.width / cv.height, bx = pass ? span : asp, by = pass ? span : 1; if (!pass) seen = [];
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const u = ((i + .5) / m * 2 - 1) * bx, v = ((j + .5) / m * 2 - 1) * by, x = (u + (pass ? 0 : off[0])) * scale, y = (v + (pass ? 0 : off[1])) * scale; let a = 0, b = 0;
+      for (let q = J; q >= 1; q--) { const t = a * x - b * y + T.hr[q]; b = a * y + b * x + T.hi[q]; a = t; } const t = a * x - b * y; b = a * y + b * x; a = t;
+      const n = follow(O, a, b, max); if (!pass) seen.push(n);
+      if (n > best.n) { best.n = n; best.u = x; best.v = y; best.a = a; best.b = b; }
+    }
+    if (on || pass >= 3 || best.a === undefined) break;                 // otherwise hop to the longest-lived point found
+    ax += toFix(best.u); ay += toFix(best.v); K = [K[0] + toFix(best.a, P), K[1] + toFix(best.b, P)]; O = new Orbit(K, P); span = pass ? span * .3 : .25;
+  }
+  const s = seen.sort((a, b) => a - b), out = s.filter(n => n < max), hi = out[Math.floor(out.length * .95)] || 300;
+  max = Math.min(6000, Math.max(400, Math.round(hi * 1.5 + 250))); O.extend(max + 2);
+  anchor = { ax, ay, T, O, scale, max, mu: out[0] || 0, P: PP, on, cx, cy, S };
+  const n = Math.min(O.re.length, max + 2), d = new Float32Array(1024 * Math.ceil(n / 1024) * 2); for (let i = 0; i < n; i++) { d[2 * i] = O.re[i]; d[2 * i + 1] = O.im[i]; }
+  anchor.len = n; if (gl) upload('uOrb', 1024, d, true);
+}
+let mode = 'wide', muNow = 0;
+function prepare(rest) {
+  const x = toNum(cx), y = toNum(cy); let md = 1e9; for (let i = 0; i < S.n; i++) { const a = S.X[i] - x, b = S.Y[i] - y, r = a * a + b * b; if (r < md) md = r; }
+  md = Math.sqrt(md);
+  SET('uField', V.field); SET('uFrac', V.frac); SET('uBail', V.iter < 300 ? 16 : 1e8);
+  const deep = scale * corner() * 1.05 < .3 * md && morph >= 1 && V.iter >= 300;
+  SET('uMorph', morph); SETV('uFit', home.mx, home.my, home.k);
+  if (!deep) {
+    mode = 'wide'; anchor = null; SET('uDeep', 0); SETV('uC', x, y); SET('uScale', scale); SET('uMax', V.iter < 300 ? Math.round(V.iter) : scale < home.s * .1 ? 700 : 320); SET('uMu', 3.12); muNow = 3.12; return;
+  }
+  let A = anchor; const far = () => Math.max(Math.abs(toNum(cx - A.ax)), Math.abs(toNum(cy - A.ay))) / scale;
+  if (!A || A.S !== S || (dive && !A.on && far() > 1) || far() > 8 || A.P < need() || scale < A.scale / (A.on ? 6 : 24) || scale > A.scale * 12 || (scale * (corner() + far()) > .4 * A.T.dist) || (rest && (A.cx !== cx || A.cy !== cy || A.scale !== scale))) { makeAnchor(); A = anchor; }
+  mode = 'deep';
+  const T = A.T, l1 = Math.log2(Math.hypot(T.hr[1], T.hi[1]) || 1e-300) + Math.log2(scale), e0 = Math.floor(l1), H = new Float32Array(50);
+  let f = 2 ** (Math.log2(scale) - e0);
+  for (let j = 1; j <= 24; j++) { H[2 * j] = T.hr[j] * f; H[2 * j + 1] = T.hi[j] * f; f *= scale; }
+  SET('uDeep', 1); SET('uH', H); SET('uE0', e0); SET('uMax', A.max); SET('uLen', A.len);
+  SETV('uOff', toNum(cx - A.ax) / scale, toNum(cy - A.ay) / scale);
+  const goal = 3.12 + Math.max(0, A.mu - 12) * .85; muNow = rest || still ? goal : muNow + (goal - muNow) * .06; SET('uMu', muNow);
+}
+
+// ---------- drawing: quick soft frames while moving, sharp tiles when still ----------
+let need1 = true, q = .5, tiles = null, moved = 0, tileMs = 12;
+const dirty = () => { need1 = true; tiles = null; };
+const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+function drawDots() {
+  if (mode !== 'wide' || V.trace + V.zero + V.pole <= 0) return; const px = S.s / scale * cv.height / 2, dpr = cv.width / innerWidth;
+  [[traceDots, V.trace, 6 * dpr * V.line], [dots[0], V.zero, Math.min(60, px * .5)], [dots[1], V.pole, Math.min(60, px * .5)]].forEach(([o, t, z]) => { const u = o.material.uniforms; o.visible = t > 0 && z > .5; u.uT.value = t >= 1 ? 2 : t; u.uSize.value = z; u.uRes.value = [cv.width, cv.height]; }); rd.render(dotScene, cam);
+}
+function frameFast() {
+  const w = Math.max(64, Math.round(cv.width * q)), h = Math.max(64, Math.round(cv.height * q)), t = performance.now();
+  if (low.width !== w || low.height !== h) low.setSize(w, h);
+  SETV('uRes', w, h); SET('uAA', 1); rd.setRenderTarget(low); rd.render(scene, cam); rd.setRenderTarget(null);
+  copyScene.children[0].material.uniforms.r.value = [cv.width, cv.height]; rd.render(copyScene, cam); drawDots(); sync();
+  const ms = performance.now() - t, k = Math.sqrt(13 / Math.max(ms, 1)); q = Math.min(1, Math.max(.14, q * (k < .85 || k > 1.25 ? Math.min(1.15, Math.max(.6, k)) : 1)));
+}
+function startTiles() { prepare(true); tiles = []; const n = 96; for (const aa of [1, devicePixelRatio > 1.4 ? 2 : 3]) { const L = []; for (let y = 0; y < cv.height; y += n) for (let x = 0; x < cv.width; x += n) L.push([x, y, n, aa, Math.hypot(x + n / 2 - cv.width / 2, y + n / 2 - cv.height / 2)]); tiles.push(...L.sort((a, b) => a[4] - b[4])); } tiles.i = 0; }
+function frameTiles() {
+  const t = performance.now(); SETV('uRes', cv.width, cv.height); rd.setScissorTest(true);
+  while (tiles.i < tiles.length && performance.now() - t < 14) { const [x, y, n, aa] = tiles[tiles.i++]; rd.setScissor(x, y, n, n); SET('uAA', aa); rd.render(scene, cam); sync(); }
+  rd.setScissorTest(false); drawDots();
+}
+
+// ---------- the loop ----------
+let last = 0, pivot = null, hud = '';
+const LIMIT = 1e-280;
+function zoomAt(k, px, py) {                       // keep the point under (px,py) fixed
+  const s = Math.min(home.s * 1.6, Math.max(LIMIT, scale * k)), d = scale - s, u = (2 * px - innerWidth) / innerHeight, v = (innerHeight - 2 * py) / innerHeight;
+  cx += toFix(u * d); cy += toFix(v * d); scale = s; clampView(); need1 = true; tiles = null;
+}
+// Which way, and how far (in view units), is the fractal's edge from a screen point? Null when it never escapes.
+function toEdge(px, py) {
+  const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, use = mode === 'deep' && anchor && anchor.S === S; let kr = 0, ki = 0, dr, di, O = null;
+  if (use) {
+    const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; dr = di = 0;
+    for (let j = 16; j >= 0; j--) { let t = dr * x - di * y + a; di = dr * y + di * x + b; dr = t; if (j) { t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } else { t = a * x - b * y; b = a * y + b * x; a = t; } }
+    kr = a; ki = b; O = anchor.O;
+  } else { const F = fval(S, toNum(cx) + u, toNum(cy) + v); kr = F.re; ki = F.im; dr = kr * F.pr[1] - ki * F.pi[1]; di = kr * F.pi[1] + ki * F.pr[1]; }
+  dr *= scale; di *= scale; const Zr = O ? O.re : [0, 0], Zi = O ? O.im : [0, 0], L = O ? O.re.length : 1, N = O ? anchor.max : 700; let x = 0, y = 0, m = 0, zr = 0, zi = 0, p = 0, q = 0;
+  for (let n = 0; n < N; n++) {
+    let t = 2 * (zr * p - zi * q) + dr; q = 2 * (zr * q + zi * p) + di; p = t; const a = 2 * Zr[m] + x, b = 2 * Zi[m] + y; t = a * x - b * y + kr; y = a * y + b * x + ki; x = t; if (O) m++;
+    zr = Zr[m] + x; zi = Zi[m] + y; const r = zr * zr + zi * zi;
+    if (r > 1e8) { const l = .5 * Math.log(r), w = p * p + q * q || 1e-300; return [-(zr * p + zi * q) / w * l, -(zi * p - zr * q) / w * l]; }
+    if (O && (m >= L - 1 || r < x * x + y * y)) { x = zr; y = zi; m = 0; }
+  }
+  return null;
+}
+let told = 0, lure = null;
+function magnet(px, py) {                          // hand zooming leans gently towards the edge, so there is always something to see
+  if (scale > home.s * .5) return; const e = toEdge(px, py);
+  if (!e) {                                       // inside the set there is no slope to follow, so lean to a known edge point
+    const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, x = toNum(cx) + u, y = toNum(cy) + v;
+    if (scale > 1e-7 && (!lure || lure.S !== S || Math.hypot(lure.x - x, lure.y - y) > S.s * 1.5)) {
+      const o = S.outline.reduce((a, c) => Math.hypot(c[0] - x, c[1] - y) < Math.hypot(a[0] - x, a[1] - y) ? c : a); let best = null;
+      for (let i = 0; i < SPOTS.length * 2; i++) { const t = findTarget(S, o[0], o[1], i >> 1, i & 1), d = t && Math.hypot(t.x - x, t.y - y); if (t && (!best || d < best.d)) best = Object.assign(t, { d }); }
+      lure = best;
+    }
+    if (lure && lure.S === S) {
+      lure.refine(need() + 30); const a = toNum(lure.cx - cx) - u, b = toNum(lure.cy - cy) - v, d = Math.hypot(a, b) / scale;
+      if (d < 1e6) { const g = d > .25 ? (d - .25) / d * .4 : 0; cx += toFix(a * g); cy += toFix(b * g); return; }
+    }
+    if (performance.now() - told > 9000) { told = performance.now(); toast('You’re inside the set, where it’s solid all the way down. Press Dive to steer back to the edge.', 5000); }
+    return;
+  }
+  const r = Math.hypot(...e), g = r > .3 ? Math.min(.6, r - .3) / r * .35 : 0; if (g) { cx += toFix(e[0] * g * scale); cy += toFix(e[1] * g * scale); }
+}
+function clampView() { const [x0, y0, x1, y1] = S.box, x = toNum(cx), y = toNum(cy); if (x < x0 - 1) cx = toFix(x0 - 1); if (x > x1 + 1) cx = toFix(x1 + 1); if (y < y0 - 2) cy = toFix(y0 - 2); if (y > y1 + 2) cy = toFix(y1 + 2); }
+function tick(t) {
+  requestAnimationFrame(tick); const dt = Math.min(.06, (t - last) / 1000 || .016); last = t;
+  if (!gl || !S || gl.isContextLost()) return;
+  if (forming) {                                   // quick version of the tour, played for every new word
+    const p = forming = Math.min(1, forming + dt / 4.2), r = (a, b) => Math.min(1, Math.max(0, (p - a) / (b - a)));
+    V.trace = r(0, .3); V.zero = r(.18, .42); V.pole = r(.26, .5); V.line = 1 - r(.85, 1); V.frac = r(.46, .62); V.iter = 1 + 60 * r(.5, .97) ** 3;
+    if (p >= 1) { forming = 0; Object.assign(V, DONE); if (tour < 0) Music.go('home'); } dirty();
+  }
+  if (tour >= 0) stepTour(dt);
+  if (tw) { const k = tw.t = Math.min(1, tw.t + dt / 2.4), e = k * k * (3 - 2 * k); scale = want = Math.exp(Math.log(tw.a[2]) * (1 - e) + Math.log(tw.b[2]) * e); const f = tw.a[2] === tw.b[2] ? e : (tw.a[2] - scale) / (tw.a[2] - tw.b[2]); cx = toFix(tw.a[0] + (tw.b[0] - tw.a[0]) * f); cy = toFix(tw.a[1] + (tw.b[1] - tw.a[1]) * f); if (k >= 1) tw = null; dirty(); }
+  if (morphing) { morph = Math.min(1, morph + dt / 5); if (morph >= 1) { morphing = 0; Music.go('home'); } dirty(); }
+  if (flyHome) {
+    const f = Math.log(home.s / scale), k = Math.min(1, dt * Math.max(2.2, Math.min(40, 8 / f * 1.2)) * .8); scale = Math.exp(Math.log(scale) + f * k); want = scale;
+    const g = Math.min(1, (scale / home.s) ** 1.2 * k * 2.2); cx += (toFix(home.x) - cx) * B(Math.round(g * 1e6)) / 1000000n; cy += (toFix(home.y) - cy) * B(Math.round(g * 1e6)) / 1000000n;
+    if (f < .003) { flyHome = 0; cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty();
+  } else if (dive) {
+    dive.refine(need() + 30); const ox = toNum(dive.cx - cx) / scale, oy = toNum(dive.cy - cy) / scale, r = Math.hypot(ox, oy), v = +$('speed').value * .55;
+    if (r > 1.6 && scale < home.s) scale *= Math.exp(dt * 2.4); else { const g = 1 - Math.exp(-dt * 2.2); if (r > 1e-9) { cx += toFix(ox * scale * g); cy += toFix(oy * scale * g); } if (r < .8) scale *= Math.exp(-v * dt * Math.min(1, 1.2 - r)); }
+    want = scale; Music.depth(Math.log10(home.s / scale)); if (scale <= LIMIT) { scale = want = LIMIT; setDive(false); toast('10²⁸⁰. This page stops here; the fractal keeps going.'); } dirty();
+  } else if (Math.abs(Math.log(want / scale)) > .002 && pivot) { const f = (want / scale) ** (1 - Math.exp(-dt * 11)); zoomAt(f, ...pivot); if (f < 1) magnet(...pivot); }
+  if (need1) { need1 = false; moved = t; tiles = null; prepare(false); frameFast(); readout(); lens(); }
+  else if (!tiles && t - moved > 140) { startTiles(); }
+  else if (tiles && tiles.i < tiles.length) frameTiles();
+}
+
+// ---------- readout ----------
+const SIZES = [[1.27e7, 'the Earth'], [1.2e6, 'Texas'], [5e4, 'a big city'], [8848, 'Mount Everest'], [330, 'the Eiffel Tower'], [25, 'a blue whale'], [1.7, 'a person'], [.2, 'a banana'], [.02, 'a coin'], [3e-3, 'an ant'], [5e-4, 'a grain of sand'], [7e-5, 'a human hair'], [7e-6, 'a red blood cell'], [1e-7, 'a virus'], [2e-9, 'a strand of DNA'], [1e-10, 'an atom'], [1.7e-15, 'a proton']];
+function readout() {
+  const z = home.s / scale, m = $('mag'), e = Math.floor(Math.log10(z)); m.textContent = '';
+  if (z < 1000) m.textContent = (z < 10 ? z.toFixed(1).replace('.0', '') : Math.round(z)) + '×'; else if (e < 6) m.textContent = (+z.toPrecision(2)).toLocaleString('en') + '×'; else { m.append((z / 10 ** e).toFixed(1) + ' × 10', Object.assign(document.createElement('sup'), { textContent: e })); }
+  const w = 1.27e7 / z; let f = 'Type a word, then dive in';
+  if (z > 1.5) { if (w > 8e-16) { const b = SIZES.reduce((a, c) => Math.abs(Math.log(c[0] / w)) < Math.abs(Math.log(a[0] / w)) ? c : a); f = `If the word were as wide as Earth, this view is about the size of ${b[1]}`; } else if (w > 1.6e-35) f = 'If the word were as wide as Earth, you’d be inside a proton'; else { const n = Math.max(1, Math.round(Math.log10(1.6e-35 / w))); f = `${n} ${n === 1 ? 'zero' : 'zeros'} smaller than the Planck length, and still going`; }; }
+  if (f !== hud) $('fact').textContent = hud = f;
+}
+
+// ---------- Julia lens ----------
+let ptr = null; const jx = $('jul').getContext('2d'), jd = jx.createImageData(132, 132);
+function kAt(px, py) {
+  const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale;
+  if (mode === 'deep' && anchor) { const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; for (let j = 8; j >= 0; j--) { const t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } return [a, b]; }
+  const F = fval(S, toNum(cx) + u, toNum(cy) + v); return [F.re, F.im];
+}
+function lens() {
+  if (!julia) return; const [a, b] = kAt(...(ptr || [innerWidth / 2, innerHeight / 2])), C = PALS[pal].c.map(h => rgb(h).map(v => v * 255)), I = rgb(PALS[pal].ink).map(v => v * 255), d = jd.data;
+  for (let j = 0; j < 132; j++) for (let i = 0; i < 132; i++) {
+    let x = (i - 66) / 41, y = (66 - j) / 41, n = 0, r = 0; for (; n < 90; n++) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; r = x * x + y * y; if (r > 400) break; }
+    const o = 4 * (j * 132 + i); let c = I; if (n < 90) { const t = Math.log(1 + Math.max(0, n + 1.6 - Math.log2(Math.log(r)))) * 1.7 % 6, q = Math.floor(t), f = t - q; c = C[q].map((v, z) => v + (C[(q + 1) % 6][z] - v) * f); }
+    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  } jx.putImageData(jd, 0, 0);
+}
+
+// ---------- dive ----------
+function setDive(on) { if (!on) dive = null; $('dive').setAttribute('aria-pressed', !!on); const s = $('dive').querySelector('span'); s.textContent = on ? 'Stop' : 'Dive'; $('dive').setAttribute('aria-label', on ? 'Stop diving' : 'Dive'); }
+function startDive() {
+  flyHome = 0; morphing = 0; morph = 1; forming = 0; tw = null; Object.assign(V, DONE); const x = toNum(cx), y = toNum(cy), asp = innerWidth / innerHeight, wide = scale > home.s * .3; let T = null;
+  const pts = S.outline.map(p => [p[0], p[1], Math.max(Math.abs(p[0] - x) / asp, Math.abs(p[1] - y))]);
+  const pool = wide ? pts.filter(p => p[2] < scale * .8) : pts.sort((a, b) => a[2] - b[2]).slice(0, 3), src = pool.length ? pool : pts;
+  for (let i = 0; i < 40 && !T; i++) { const p = src[Math.floor(Math.random() * src.length)]; T = findTarget(S, p[0], p[1], Math.floor(Math.random() * SPOTS.length), Math.random() < .5); }
+  if (T) { dive = T; anchor = null; setDive(true); Music.go('dive', -1); dirty(); }
+}
+
+// ---------- the tour: how a word becomes a fractal ----------
+const nm = () => label ? `“${label}”` : 'your shape';
+const STEPS = [
+  { t: () => 'Start with the outline', p: () => `Trace the edge of ${nm()}. Every spot on the screen is a complex number: a left-right part plus an up-down part times i.`, v: { trace: 1, line: 1 }, m: 'trace' },
+  { t: () => 'Plant zeros just inside', p: () => `Put ${(S.n / 2).toLocaleString('en')} white dots a hair inside the edge. Then build a formula, f, that equals exactly zero at every one of them. Near these dots, f is tiny.`, v: { trace: 1, line: 1, zero: 1 }, m: 'zeros' },
+  { t: () => 'Add poles just outside', p: () => 'Pair each zero with a pole on the other side of the edge. At a pole the formula divides by zero and shoots to infinity. Near these dots, f is huge.', v: { trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles' },
+  { t: () => 'Together they make a landscape', p: () => 'This is the size of f, coloured by height. A deep valley fills the letters, a high plain surrounds them, and the cliff between runs right along your outline.', v: { zero: 1, pole: 1, line: 0, field: 1 }, m: 'field' },
+  { t: () => 'Ask the Mandelbrot question', p: () => 'At each point take k = f(point), start from z = 0 and repeat z → z² + k. If z stays small, the point stays dark. If it runs away, colour it by how soon.', v: { field: 1, frac: 1, iter: 60 }, m: 'rounds' },
+  { t: () => 'Every zero grew a Mandelbrot set', p: () => `Across the cliff, f passes through every value the Mandelbrot set needs, once per zero. So the edge is ${(S.n / 2).toLocaleString('en')} real Mandelbrot sets, bent into your word. Each one has endless detail.`, v: { zero: 1, line: 0, frac: 1, iter: 400 }, m: 'bump', zoom: 1 },
+];
+const RATE = { trace: .45, zero: .5, pole: .5, line: 1.5, field: .8, frac: .9 };
+function goTour(i) {
+  const fresh = tour < 0; tour = i; forming = 0; morphing = 0; morph = 1; if (dive) setDive(false); flyHome = 0; $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false);
+  const q = STEPS[i], g = { ...DONE, frac: 0, line: 0, iter: 400, ...q.v }; if (fresh) Object.assign(V, { trace: 0, zero: 0, pole: 0, line: 1, field: 0, frac: 0, iter: 400 });
+  tour = i; goal = g; rounds = i === 4 ? 1 : 0; if (i === 4) { V.iter = 1; V.frac = Math.min(V.frac, .001); } else V.iter = 400;
+  $('dock').hidden = true; $('tour').hidden = false; $('tt').textContent = q.t(); $('tp').textContent = q.p(); $('dots').innerHTML = STEPS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+  $('back').hidden = !i; $('next').textContent = i < STEPS.length - 1 ? 'Next' : 'Dive in'; setHome();
+  let to = [home.x, home.y, home.s];
+  if (q.zoom) { const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2; const b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a); to = [b[0], b[1] - S.s * .5, S.s * 1.7]; }
+  const at = [toNum(cx), toNum(cy), scale]; if (at.some((v, j) => Math.abs(v - to[j]) > 1e-6)) { if (still || scale < 1e-5) { cx = toFix(to[0]); cy = toFix(to[1]); scale = want = to[2]; } else tw = { a: at, b: to, t: 0 }; }
+  Music.go(q.m, 1); dirty();
+}
+let goal = DONE;
+function stepTour(dt) {
+  let ch = false; for (const k in RATE) if (V[k] !== goal[k]) { const d = still ? 9 : RATE[k] * dt; V[k] += Math.max(-d * 1.6, Math.min(d, goal[k] - V[k])); ch = true; }
+  if (tour === 4 && V.iter < goal.iter) { V.iter = still ? goal.iter : Math.min(goal.iter, V.iter + dt * (1 + V.iter * .45)); ch = true; const n = Math.round(V.iter); if (n !== rounds) { rounds = n; $('tt').textContent = `Ask the Mandelbrot question: ${n} ${n === 1 ? 'round' : 'rounds'}`; } }
+  if (ch) dirty();
+}
+function endTour(diving) {
+  tour = -1; tw = null; Object.assign(V, DONE); $('tour').hidden = true; $('dock').hidden = false; setHome(); try { localStorage.setItem('wordbrot-toured', '1'); } catch {}
+  if (diving) startDive(); else { goHome(true); Music.go('home'); } dirty();
+}
+$('how').onclick = () => { goTour(0); $('next').focus(); }; $('next').onclick = () => tour < STEPS.length - 1 ? goTour(tour + 1) : endTour(true); $('back').onclick = () => goTour(tour - 1); $('skip').onclick = () => endTour(false);
+
+// ---------- controls ----------
+const ps = new Map(); let pinch = 0;
+const stopAuto = () => { flyHome = 0; tw = null; if (forming) { forming = 0; Object.assign(V, DONE); } if (dive) setDive(false); want = scale; if (morphing) { morphing = 0; morph = 1; } };
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ps.set(e.pointerId, [e.clientX, e.clientY]); stopAuto(); pinch = 0; dirty(); });
+cv.addEventListener('pointermove', e => {
+  ptr = [e.clientX, e.clientY]; const p = ps.get(e.pointerId); if (!p) { if (julia) lens(); return; }
+  const dx = e.clientX - p[0], dy = e.clientY - p[1], n = ps.size; ps.set(e.pointerId, ptr);
+  cx -= toFix(2 * dx / innerHeight * scale / n); cy += toFix(2 * dy / innerHeight * scale / n); clampView();
+  if (n === 2) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 10) { const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; zoomAt(pinch / d, X, Y); if (d > pinch) magnet(X, Y); want = scale; } pinch = d; } dirty();
+});
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { ps.delete(e.pointerId); pinch = 0; });
+const push = (k, x = innerWidth / 2, y = innerHeight / 2) => { if (dive || flyHome) stopAuto(); pivot = [x, y]; want = Math.min(home.s * 1.6, Math.max(LIMIT, want * k)); };
+cv.addEventListener('wheel', e => { e.preventDefault(); push(Math.exp(Math.max(-90, Math.min(90, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? .012 : .0034)), e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener('dblclick', e => push(.2, e.clientX, e.clientY));
+addEventListener('keydown', e => {
+  if (e.target.matches('input') || document.querySelector('dialog[open]')) return; const s = .16, k = e.key;
+  if (k === '+' || k === '=') push(.6); else if (k === '-') push(1.7); else if (k === '0' || k === 'Home') goHome(true);
+  else if (e.target === cv && k.startsWith('Arrow')) { stopAuto(); const d = toFix(scale * s); if (k === 'ArrowLeft') cx -= d; if (k === 'ArrowRight') cx += d; if (k === 'ArrowUp') cy += d; if (k === 'ArrowDown') cy -= d; clampView(); dirty(); e.preventDefault(); }
+});
+let tm; $('word').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => setWord($('word').value, false), 260); });
+$('f').addEventListener('submit', e => { e.preventDefault(); clearTimeout(tm); setWord($('word').value, true); $('word').blur(); });
+$('dive').onclick = () => dive ? stopAuto() : startDive();
+$('home').onclick = () => { goHome(true); Music.go('home', -1); }; $('zin').onclick = () => push(.4); $('zout').onclick = () => push(2.5);
+$('morph').onclick = () => { goHome(false); Object.assign(V, DONE); forming = 0; Music.go('morph', 1); morph = 0; morphing = 1; };
+$('julia').onclick = () => { julia = !julia; $('julia').setAttribute('aria-pressed', julia); $('lens').hidden = !julia; lens(); if (!dive) Music.go(julia ? 'julia' : 'home', julia ? 1 : 0); };
+$('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * WORDS.length)]; while (w === label); let p; do p = Math.floor(Math.random() * PALS.length); while (p === pal); setPal(p); $('word').value = w; setWord(w, true); };
+$('tools').addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { $('word').value = ''; label = ''; build(shapeMask(b.dataset.shape)); } });
+$('bloom').addEventListener('change', () => maskNow && build(maskNow, false));
+PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%)`; b.append(d); b.onclick = () => setPal(i); $('sws').append(b); });
+$('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = $('dock').offsetHeight + 28 + 'px'; };
+let quiet = false; try { quiet = localStorage.getItem('wordbrot-quiet') === '1'; } catch {}
+const showSnd = () => $('snd').setAttribute('aria-pressed', !quiet); showSnd();
+$('snd').onclick = () => { quiet = !quiet; showSnd(); quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-quiet', quiet ? '1' : '0'); } catch {} };
+const wake = e => { if (!quiet && !Music.playing && !e.target.closest?.('#snd')) try { Music.start(); } catch {} }; for (const n of ['click', 'keydown', 'pointerup']) addEventListener(n, wake, true);
+$('vol').oninput = () => Music.volume(+$('vol').value); document.addEventListener('visibilitychange', () => Music.sleep(document.hidden));
+const pc = $('pad').getContext('2d', { willReadFrequently: true }); let pen = null;
+$('draw').onclick = () => $('dd').showModal(); $('cancel').onclick = () => $('dd').close(); $('clr').onclick = () => pc.clearRect(0, 0, 800, 500);
+const padAt = e => { const r = $('pad').getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 800, (e.clientY - r.top) / r.height * 500]; };
+const stroke = (a, b) => { pc.lineWidth = 54; pc.lineCap = 'round'; pc.strokeStyle = '#1c1022'; pc.beginPath(); pc.moveTo(...a); pc.lineTo(b[0] + .01, b[1]); pc.stroke(); };
+$('pad').addEventListener('pointerdown', e => { $('pad').setPointerCapture(e.pointerId); pen = padAt(e); stroke(pen, pen); });
+$('pad').addEventListener('pointermove', e => { if (pen) { const p = padAt(e); stroke(pen, p); pen = p; } }); $('pad').addEventListener('pointerup', () => pen = null);
+$('use').onclick = () => { const c = document.createElement('canvas'); c.width = 860; c.height = 560; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage($('pad'), 30, 30); if (build(grab(x, c, 230))) { $('word').value = ''; label = ''; $('dd').close(); } };
+function toast(m, ms = 3500) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, ms); }
+function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && Math.abs(scale / home.s - 1) < .01; if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (at) goHome(false); } dirty(); }
+addEventListener('resize', resize);
+cv.addEventListener('webglcontextrestored', () => { anchor = null; dirty(); });
+addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && h.toUpperCase() !== label.toUpperCase()) { $('word').value = h.toUpperCase(); setWord(h.toUpperCase(), true); } });
+
+async function start(d) {
+  if (gl) initGL(); resize(); setPal(d.pal | 0);
+  let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
+  await Promise.race([document.fonts.load("100px 'Titan One'"), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
+  const w = d.word || h.toUpperCase() || 'HELLO'; if (d.bloom) $('bloom').value = d.bloom; $('word').value = w; setWord(w, false); let seen = !!d.word; try { seen ||= !!localStorage.getItem('wordbrot-toured'); } catch {} if (!seen) goTour(0); else if (!d.word && !still) forming = 1e-6; requestAnimationFrame(tick);
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ word: label, pal, bloom: $('bloom').value }));
+if (hot?.ready) hot.ready(d => start(d || {})); else start(hot?.data ?? {});
+window.wordbrot = { goTour, endTour, V, setWord,  get s() { return { scale, mode, q, tiles: tiles && [tiles.i, tiles.length], max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
+}

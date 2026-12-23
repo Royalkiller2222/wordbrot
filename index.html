@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wordbrot</title>
+<meta name="claude:search" content="Wordbrot is a fractal toy that turns any word, emoji or drawing into a Mandelbrot set. Type a word and its outline becomes a mathematically exact fractal; scroll, pinch or press Dive to zoom in almost without end. Bright full-screen colour, chunky letters, palettes, a live Julia set lens, a step-by-step tour of how the word forms, calm generative music and a morph from the classic Mandelbrot. Also: Mandelbrot word generator, fractal text, infinite zoom.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Titan+One&display=swap">
+<style>
+:root{color-scheme:light;--ink:#2b1036;--ground:#ff6b5e;--paper:#fff6e6;--pop:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;min-width:44px;border-radius:14px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#left{display:flex;flex:none;gap:10px;pointer-events:auto}
+#left button{background:var(--paper);border-radius:16px;box-shadow:0 4px 0 var(--ink);width:48px;height:48px;padding:0}
+#snd[aria-pressed=false] .w{display:none}#snd[aria-pressed=true] .x{display:none}
+#tour,#tune{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,calc(100% - 24px));background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--ink);padding:18px 20px 16px}
+#tour h2{font:400 clamp(22px,4vw,30px)/1.05 'Titan One',Rubik,sans-serif;margin:0 0 6px}
+#tour p{margin:0;font-weight:400;font-size:17px;max-width:66ch;min-height:4.2em}
+#tour .row{margin-top:10px}
+#dots{display:flex;gap:7px;flex:1}#dots i{width:10px;height:10px;border-radius:50%;border:2px solid var(--ink)}#dots i.on{background:var(--ink)}
+#tour button,#tune button{border:2px solid var(--ink);background:#fff;color:#1c1022}#tour #next{background:var(--ink);color:var(--paper);padding:0 22px;font-weight:700}
+#tour #skip{border-color:transparent;background:none;color:inherit}
+#tune{width:min(350px,calc(100% - 24px));bottom:176px;display:grid;gap:12px;padding:16px 18px}
+#tune .row{justify-content:space-between}#tune .sw[aria-pressed=true]{background:var(--pop)}#tune label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:12px}#tune input{width:100%;min-width:130px}
+header{position:fixed;left:16px;top:14px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
+h1{white-space:nowrap;flex:none;font:400 26px/1 'Titan One',Rubik,sans-serif;margin:0;background:var(--paper);padding:11px 16px 10px;border-radius:16px;box-shadow:0 4px 0 var(--ink)}
+#depth{background:var(--ink);color:var(--paper);border-radius:16px;padding:9px 16px;text-align:right;max-width:min(62vw,340px)}
+#mag{font:400 24px/1.05 'Titan One',Rubik,sans-serif;font-variant-numeric:tabular-nums;display:block}
+#mag sup{font-size:.62em;line-height:0}
+#fact{font-size:14px;line-height:1.3;display:block;margin-top:3px}
+#dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(1000px,calc(100% - 24px));background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--ink);padding:12px;display:grid;gap:10px}
+.row{display:flex;gap:8px;align-items:center}
+form{flex:1;display:flex}
+#word{flex:1;width:100%;height:54px;border:3px solid var(--ink);border-radius:16px;background:#fff;color:#1c1022;padding:0 16px;font:400 25px 'Titan One',Rubik,sans-serif}
+#dive{background:var(--ink);color:var(--paper);height:54px;padding:0 20px;font-weight:700;font-size:18px;border-radius:16px}
+#dive[aria-pressed=true]{background:var(--ground);color:var(--ink);box-shadow:inset 0 0 0 3px var(--ink)}
+.tools{overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px 4px}
+.tools button{background:#fff;color:#1c1022;border:2px solid var(--ink);flex:none;padding:0 12px}
+@media(hover:hover){.tools button:hover{background:var(--pop)}}
+.tools button[aria-pressed=true],.sw[aria-pressed=true]{background:var(--pop)}
+.tools .ic{padding:0;width:46px}
+.tools .row{flex:none}
+.gap{flex:none;width:2px;height:28px;background:var(--ink);opacity:.25}
+.sw{padding:0!important;width:46px;overflow:hidden}
+.sw i{width:26px;height:26px;border-radius:50%;display:block;border:2px solid #1c1022}
+input[type=range]{accent-color:var(--ink);width:112px;height:44px;margin:0}
+#lens{position:fixed;right:16px;top:98px;width:132px;pointer-events:none;text-align:center}
+#lens canvas{width:132px;height:132px;border-radius:50%;border:4px solid var(--ink);display:block;background:var(--ground)}
+#lens span{display:inline-block;margin-top:-10px;position:relative;background:var(--paper);border-radius:10px;padding:3px 10px;font-size:13px}
+[hidden]{display:none!important}
+#toast{position:fixed;left:50%;top:92px;transform:translateX(-50%);background:var(--paper);padding:11px 18px;border-radius:14px;box-shadow:0 4px 0 var(--ink);max-width:calc(100% - 32px);text-align:center}
+dialog{border:0;border-radius:24px;background:var(--paper);color:var(--ink);padding:20px;width:min(600px,calc(100% - 24px));box-shadow:0 8px 0 var(--ink)}
+dialog::backdrop{background:#0007}
+dialog h2{font:400 28px/1.05 'Titan One',Rubik,sans-serif;margin:0 0 10px}
+dialog p{margin:0 0 12px;font-weight:400}
+#pad{width:100%;aspect-ratio:8/5;background:#fff;border:3px solid var(--ink);border-radius:16px;touch-action:none;display:block;cursor:crosshair}
+dialog .row{margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
+dialog button{background:#fff;color:#1c1022;border:2px solid var(--ink)}
+dialog button.go{background:var(--ink);color:var(--paper)}
+a{color:inherit}
+@media(max-width:560px){#dive{padding:0 14px}#dive span{display:none}#dive{width:58px}h1{font-size:19px;padding:14px 12px}#mag{font-size:20px}#fact{font-size:13px}#lens{width:104px;top:104px}#lens canvas{width:104px;height:104px}#dock{bottom:10px}}
+@media(max-height:460px){#lens{display:none}#dock{padding:8px;gap:6px}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Fractal view. Drag to move, scroll or pinch to zoom, plus and minus keys to zoom."></canvas>
+<header><div id="left"><h1>Wordbrot</h1><button id="snd" aria-pressed="true" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.200 6.300a8 8 0 0 1 0 11.400"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button></div><div id="depth"><span id="mag">1×</span><span id="fact"></span></div></header>
+<div id="lens" hidden><canvas id="jul" width="132" height="132"></canvas><span>Julia set here</span></div>
+<div id="toast" role="status" hidden></div>
+<div id="dock">
+  <div class="row"><form id="f"><input id="word" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your word" placeholder="Type a word or emoji"></form>
+  <button id="dive" aria-pressed="false" aria-label="Dive"><svg viewBox="0 0 24 24"><path d="M12 3v15M5 12l7 7 7-7"/></svg><span>Dive</span></button></div>
+  <div class="row tools" id="tools">
+    <button id="home" class="ic" aria-label="Back to the whole word"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v9h12v-9"/></svg></button>
+    <button id="zin" class="ic" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zout" class="ic" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <span class="gap"></span>
+    <button id="how">How it forms</button><button id="morph">Morph</button><button id="julia" aria-pressed="false">Julia lens</button><button id="surprise">Surprise me</button>
+    <span class="gap"></span>
+    <button class="ic" data-shape="heart" aria-label="Heart"><svg viewBox="0 0 24 24"><path d="M12 20S3 14 3 8.500A4.600 4.600 0 0 1 12 7a4.600 4.600 0 0 1 9 1.500C21 14 12 20 12 20z"/></svg></button>
+    <button class="ic" data-shape="cat" aria-label="Cat"><svg viewBox="0 0 24 24"><path d="M4 4l4 3h8l4-3v10a8 7 0 0 1-16 0z"/></svg></button>
+    <button class="ic" data-shape="star" aria-label="Star"><svg viewBox="0 0 24 24"><path d="M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300-5.600-3.200-5.600 3.200 1.300-6.300L3 9.600l6.300-.700z"/></svg></button>
+    <button id="draw">Draw</button>
+    <span class="gap"></span><button id="tuneb" aria-expanded="false">Tune</button>
+  </div>
+</div>
+<dialog id="dd" aria-label="Draw a shape"><h2>Draw anything</h2><p>Use chunky strokes. Your drawing becomes the fractal.</p><canvas id="pad" width="800" height="500"></canvas>
+<div class="row"><button id="clr">Clear</button><button id="cancel">Cancel</button><button id="use" class="go">Fractalize it</button></div></dialog>
+<div id="tune" hidden><div class="row" id="sws"></div>
+<label>Bloom size <input id="bloom" type="range" min="0" max="100" value="55"></label>
+<label>Dive speed <input id="speed" type="range" min="1" max="6" step=".5" value="2"></label>
+<label>Music <input id="vol" type="range" min="0" max="1" step=".05" value=".7"></label></div>
+<section id="tour" hidden aria-label="How it forms"><div aria-live="polite"><h2 id="tt"></h2><p id="tp"></p></div>
+<div class="row"><div id="dots" aria-hidden="true"></div><button id="skip">Skip</button><button id="back">Back</button><button id="next">Next</button></div></section>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script src="music.js"></script>
+<script src="fractal.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
