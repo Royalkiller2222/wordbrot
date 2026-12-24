@@ -18,6 +18,10 @@ The Mandelbrot set asks whether `z → z² + k` stays small, with `k` being the 
 
 Every view is recalculated from that formula. Deep views follow a high-precision reference orbit (perturbation theory), down to a zoom of about 10^280.
 
+## Look
+
+Dark by default, with five dark palettes and five bright ones under **Tune**, where the **Space** slider also sets how strong the nebula, stars and colour waves are. Your choices are remembered. With reduced motion turned on in your system, the space background stays still.
+
 ## Files
 
 | File | What it does |
@@ -25,6 +29,7 @@ Every view is recalculated from that formula. Deep views follow a high-precision
 | `index.html` | Page, styles and controls |
 | `fractal.js` | Outline tracing, the function `f`, high-precision arithmetic and dive targets |
 | `app.js` | Three.js renderer and shaders, zooming, the tour and controls |
+| `space.js` | Nebula, stars, light streaks and colour waves, animated over the stored fractal |
 | `music.js` | Generative music with Web Audio |
 
 ## Background

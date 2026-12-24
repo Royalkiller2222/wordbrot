@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Wordbrot</title>
-<meta name="claude:search" content="Wordbrot is a fractal toy that turns any word, emoji or drawing into a Mandelbrot set. Type a word and its outline becomes a mathematically exact fractal; scroll, pinch or press Dive to zoom in almost without end. Dark by default, with chunky letters edged in glowing teal, blue and violet, plus bright palettes, a live Julia set lens, a step-by-step tour of how the word forms, calm generative music and a morph from the classic Mandelbrot. Also: Mandelbrot word generator, fractal text, infinite zoom.">
+<meta name="claude:search" content="Wordbrot is a fractal toy that turns any word, emoji or drawing into a Mandelbrot set. Type a word and its outline becomes a mathematically exact fractal; scroll, pinch or press Dive to zoom in almost without end. Dark by default, with chunky letters edged in glowing teal, blue and violet over drifting nebula clouds and stars that streak past as you zoom, plus bright palettes, a live Julia set lens, a step-by-step tour of how the word forms, calm generative music and a morph from the classic Mandelbrot. Also: Mandelbrot word generator, fractal text, infinite zoom.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" id="tc" content="#080d20">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Titan+One&display=swap">
@@ -101,6 +101,7 @@ body:has(#tour:not([hidden])) #depth{visibility:hidden}
 <dialog id="dd" aria-label="Draw a shape"><h2>Draw anything</h2><p>Use chunky strokes. Your drawing becomes the fractal.</p><canvas id="pad" width="800" height="500"></canvas>
 <div class="row"><button id="clr">Clear</button><button id="cancel">Cancel</button><button id="use" class="go">Fractalize it</button></div></dialog>
 <div id="tune" hidden><div class="set">Dark<div class="row" id="swd"></div></div><div class="set">Bright<div class="row" id="swb"></div></div>
+<label>Space <input id="space" type="range" min="0" max="1" step=".05" value="1"></label>
 <label>Bloom size <input id="bloom" type="range" min="0" max="100" value="55"></label>
 <label>Dive speed <input id="speed" type="range" min="1" max="6" step=".5" value="2"></label>
 <label>Music <input id="vol" type="range" min="0" max="1" step=".05" value=".7"></label></div>
@@ -109,6 +110,7 @@ body:has(#tour:not([hidden])) #depth{visibility:hidden}
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
 <script src="music.js"></script>
 <script src="fractal.js"></script>
+<script src="space.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

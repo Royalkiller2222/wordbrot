@@ -53,12 +53,12 @@ void field(vec2 c,out vec2 k,out vec2 dk){
 }
 vec3 ramp(float t){t=fract(t)*6.;int i=int(t);float f=t-float(i);return mix(uPal[i%6],uPal[(i+1)%6],f*f*(3.-2.*f));}
 // tour view: the size of f as height lines, its angle as spokes
-vec3 terrain(vec2 uv){
+vec4 terrain(vec2 uv){
   vec2 k,dk;field(uC+uv*uScale,k,dk);float l=log(max(length(k),1e-6)),g=length(dk)/max(length(k),1e-9)*uScale*2./uRes.y;
   vec3 c=mix(uTer[0],uTer[1],smoothstep(-2.4,1.9,l));float b=abs(fract(l*1.2)-.5)/max(g*1.2,1e-6),a=atan(k.y,k.x)*1.27324,w=abs(fract(a)-.5)/max(g*1.27324,1e-6);
-  float on=smoothstep(1.55,1.2,abs(l+.35));c=mix(c,uTer[2],on*smoothstep(1.7,.6,b));return mix(c,mix(uInk,c,smoothstep(.2,1.3,w)),.35*on);
+  float on=smoothstep(1.55,1.2,abs(l+.35));c=mix(c,uTer[2],on*smoothstep(1.7,.6,b));return vec4(mix(c,mix(uInk,c,smoothstep(.2,1.3,w)),.35*on),.8*smoothstep(.4,1.9,l));
 }
-vec3 shade(vec2 uv){
+vec4 shade(vec2 uv){
   vec2 z=vec2(0),D=vec2(0);float r=0.,mz=1e9,ds=1.;int n=0;bool esc=false;
   if(uDeep==0){
     vec2 c=uC+uv*uScale,k,dk;field(c,k,dk);
@@ -80,24 +80,27 @@ vec3 shade(vec2 uv){
       else if(max(abs(w.x),abs(w.y))>1e6){w*=ex2(-20);D*=ex2(-20);e+=20;s=ex2(e);kf=ex2(uE0-e);}
     }
   }
-  if(!esc)return mix(uInk,mix(uInk,uPal[4],.55),.42*pow(clamp(mz,0.,1.),.55));
+  if(!esc)return vec4(mix(uInk,mix(uInk,uPal[4],.55),.42*pow(clamp(mz,0.,1.),.55)),0);
   float R=sqrt(r),mu=float(n)+1.-log2(log(R)/9.21034),l=length(D)*ds;
   float px=R*log(R)/max(l,1e-30)*uRes.y*.5;                       // distance to the set, in pixels
   float x=max(mu-uMu,0.);vec3 col=ramp(.27*log(1.+x*.55)+.0105*x);
   vec2 nrm=dv(z,D);nrm/=max(length(nrm),1e-20);
   float li=dot(nrm,vec2(-.6,.8)),near=1./(1.+px/(uRes.y*.07));
   col*=1.+near*.3*li;col+=near*.16*max(li,0.);
+  float h=px/uRes.y,sp=1.-1./(1.+h*h*500.+h*5.);
   if(uNight>0.){                                                 // dark palettes: colour lives near the edge, open space falls to night
-    float h=px/uRes.y;col=mix(uPal[0],min(col,1.),.07+.8/(1.+h*h*420.+h*9.));
-    col=1.-(1.-col)*(1.-uGlow*(.5/(1.+h*70.)+.14/(1.+h*12.)));
+    col=mix(uPal[0],min(col,1.),.07+.8/(1.+h*h*420.+h*9.));
+    col=1.-(1.-col)*(1.-uGlow*(.4/(1.+h*70.)+.14/(1.+h*12.)));
   }
-  return mix(uRim,col,smoothstep(0.,1.1,px));
+  vec3 rim=uNight>0.?mix(ramp(.27*log(1.+x*.55)+.0105*x+.12),uRim,.2+.55*smoothstep(0.,.9,px)):uRim;
+  return mix(vec4(rim,0),vec4(col,sp),smoothstep(0.,1.1,px));
 }
 void main(){
-  vec3 c=vec3(0);for(int j=0;j<uAA;j++)for(int i=0;i<uAA;i++){vec2 q=gl_FragCoord.xy+(vec2(i,j)+.5)/float(uAA)-.5,uv=(2.*q-uRes)/uRes.y;
-    vec3 s=uPal[0];if(uFrac<1.&&uField>0.)s=mix(s,terrain(uv),uField);if(uFrac>0.)s=mix(s,shade(uv),uFrac);c+=pow(s,vec3(2.));}
-  o=vec4(sqrt(c/float(uAA*uAA)),1);}`;
-const U = {}; let scene, copyScene, dotScene, cam, low, dots, traceDots;
+  vec4 c=vec4(0);for(int j=0;j<uAA;j++)for(int i=0;i<uAA;i++){vec2 q=gl_FragCoord.xy+(vec2(i,j)+.5)/float(uAA)-.5,uv=(2.*q-uRes)/uRes.y;
+    vec4 s=vec4(uPal[0],1);if(uFrac<1.&&uField>0.)s=mix(s,terrain(uv),uField);if(uFrac>0.)s=mix(s,shade(uv),uFrac);c+=vec4(s.rgb*s.rgb,s.a);}
+  c/=float(uAA*uAA);o=vec4(sqrt(c.rgb),c.a);}`;
+const U = {}; let scene, copyScene, dotScene, nebScene, compScene, cam, low, hi, neb, shown, dots, traceDots;
+const X = {}; for (const k of ['uTime', 'uZoom', 'uVel', 'uBeat', 'uAmt', 'uNight', 'uDpr', 'uRes', 'uPan', 'uPal', 'uGlow', 'uPop', 't', 'uNeb']) X[k] = { value: 0 };
 const V2 = `uniform vec2 uC,uRes;uniform float uScale,uT,uSize;in vec3 position;out float vT;
 void main(){vec2 p=(position.xy-uC)/uScale;gl_Position=vec4(p.x*uRes.y/uRes.x,p.y,0,1);vT=position.z;gl_PointSize=uSize;}`;
 const F2 = `precision highp float;uniform float uT,uSize;uniform vec3 uA,uB;in float vT;out vec4 o;
@@ -109,6 +112,7 @@ function initGL() {
   const raw = (vertexShader, fragmentShader, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const full = m => { const o = new THREE.Mesh(tri, m), q = new THREE.Scene(); o.frustumCulled = false; q.add(o); return q; };
   cam = new THREE.Camera(); low = new THREE.WebGLRenderTarget(64, 64, { depthBuffer: false });
+  hi = low.clone(); neb = low.clone(); X.uNeb.value = neb.texture; X.uRes.value = [1, 1]; X.uPan.value = [0, 0]; nebScene = full(raw(VS, NEBULA, X)); compScene = full(raw(VS, COMPOSITE, X));
   scene = full(raw(VS, FS, U)); copyScene = full(raw(VS, 'precision highp float;uniform sampler2D t;uniform vec2 r;out vec4 o;void main(){o=texture(t,gl_FragCoord.xy/r);}', { t: { value: low.texture }, r: { value: [1, 1] } }));
   dotScene = new THREE.Scene(); const mk = () => { const o = new THREE.Points(new THREE.BufferGeometry(), raw(V2, F2, { uC: U.uC, uScale: U.uScale, uRes: { value: [1, 1] }, uT: { value: 0 }, uSize: { value: 1 }, uA: { value: [1, 1, 1] }, uB: { value: [0, 0, 0] } })); o.frustumCulled = false; dotScene.add(o); return o; };
   traceDots = mk(); dots = [mk(), mk()];                                     // outline, zeros, poles
@@ -129,7 +133,7 @@ function setPal(i, keep) {
   document.documentElement.dataset.mode = p.dark ? 'dark' : 'bright'; $('tc').content = p.c[0];
   for (const [k, v] of [['ink', p.ink], ['paper', p.paper], ['pop', p.pop], ['ground', p.c[0]]]) st.setProperty('--' + k, v);
   if (gl) {
-    U.uPal.value = p.c.flatMap(rgb); U.uInk.value = rgb(fill); U.uRim.value = rgb(p.rim || p.ink); U.uGlow.value = rgb(p.glow || '#000000'); U.uNight.value = p.dark ? 1 : 0; U.uTer.value = (p.ter || [p.c[4], p.c[2], p.c[5]]).flatMap(rgb);
+    U.uPal.value = p.c.flatMap(rgb); U.uInk.value = rgb(fill); U.uRim.value = rgb(p.rim || p.ink); U.uGlow.value = rgb(p.glow || '#000000'); U.uNight.value = X.uNight.value = p.dark ? 1 : 0; X.uPal.value = U.uPal.value; X.uGlow.value = U.uGlow.value; X.uPop.value = rgb(p.pop); U.uTer.value = (p.ter || [p.c[4], p.c[2], p.c[5]]).flatMap(rgb);
     const I = rgb(fill), P = rgb(p.pop), W = rgb('#ffffff'), T = p.dark ? P : I;
     [[traceDots, T, T], [dots[0], W, I], [dots[1], p.dark ? P : I, p.dark ? I : P]].forEach(([o, a, b]) => { o.material.uniforms.uA.value = a; o.material.uniforms.uB.value = b; });
   }
@@ -238,15 +242,34 @@ function drawDots() {
 function frameFast() {
   const w = Math.max(64, Math.round(cv.width * q)), h = Math.max(64, Math.round(cv.height * q)), t = performance.now();
   if (low.width !== w || low.height !== h) low.setSize(w, h);
-  SETV('uRes', w, h); SET('uAA', 1); rd.setRenderTarget(low); rd.render(scene, cam); rd.setRenderTarget(null);
-  copyScene.children[0].material.uniforms.r.value = [cv.width, cv.height]; rd.render(copyScene, cam); drawDots(); sync();
-  const ms = performance.now() - t, k = Math.sqrt(13 / Math.max(ms, 1)); q = Math.min(1, Math.max(.14, q * (k < .85 || k > 1.25 ? Math.min(1.15, Math.max(.6, k)) : 1)));
+  SETV('uRes', w, h); SET('uAA', 1); rd.setRenderTarget(low); rd.render(scene, cam); sync(); rd.setRenderTarget(null); shown = low;
+  const ms = performance.now() - t, k = Math.sqrt(Math.max(6, 15 - spaceMs) / Math.max(ms, 1)); q = Math.min(1, Math.max(.14, q * (k < .85 || k > 1.25 ? Math.min(1.15, Math.max(.6, k)) : 1)));
 }
-function startTiles() { prepare(true); tiles = []; const n = 96; for (const aa of [1, devicePixelRatio > 1.4 ? 2 : 3]) { const L = []; for (let y = 0; y < cv.height; y += n) for (let x = 0; x < cv.width; x += n) L.push([x, y, n, aa, Math.hypot(x + n / 2 - cv.width / 2, y + n / 2 - cv.height / 2)]); tiles.push(...L.sort((a, b) => a[4] - b[4])); } tiles.i = 0; }
+// ---------- deep space over the stored fractal ----------
+let clock = 40, spaceMs = 4, drawn = 0, frames = 0, vel = 0, beat = 0, panX = 0, panY = 0, was = null;
+const space = () => PALS[pal].dark ? +$('space').value : 0;
+function drift(dt) {                                // how fast we are flying, which way, and how loud the music is
+  const z = Math.log2(home.s / scale);
+  if (was && was.S === S) { const f = 2 / scale; panX += Math.max(-1, Math.min(1, toNum(cx - was.x) * f)) * .5; panY += Math.max(-1, Math.min(1, toNum(cy - was.y) * f)) * .5; panX %= 64; panY %= 64; vel += (Math.min(1, Math.abs(z - was.z) / dt / 2.6) - vel) * (1 - Math.exp(-dt * 3)); }
+  was = { x: cx, y: cy, z, S }; X.uZoom.value = z; if (still) { vel = beat = 0; return; }
+  clock += dt; beat += (Music.level() - beat) * (1 - Math.exp(-dt * 5));
+}
+function present() {
+  const t = performance.now(), on = space() > 0, W = cv.width, H = cv.height, time = frames++ % 24 === 0;
+  if (on && (frames % 2 || !drawn)) {
+    const w = Math.max(48, Math.round(W / H * 150)), h = 150; if (neb.width !== w || neb.height !== h) neb.setSize(w, h);
+    X.uRes.value = [w, h]; X.uTime.value = clock; X.t.value = null; rd.setRenderTarget(neb); rd.render(nebScene, cam); rd.setRenderTarget(null);
+  }
+  X.t.value = shown.texture; X.uRes.value = [W, H]; X.uTime.value = clock; X.uVel.value = vel; X.uBeat.value = beat; X.uAmt.value = space(); X.uDpr.value = W / innerWidth; X.uPan.value = [panX, panY];
+  rd.render(compScene, cam); drawDots(); drawn = t; if (time) { sync(); spaceMs = performance.now() - t; }
+}
+function startTiles() { prepare(true); tiles = []; const n = 96; for (const aa of [1, devicePixelRatio > 1.4 ? 2 : 3]) { const L = []; for (let y = 0; y < cv.height; y += n) for (let x = 0; x < cv.width; x += n) L.push([x, y, n, aa, Math.hypot(x + n / 2 - cv.width / 2, y + n / 2 - cv.height / 2)]); tiles.push(...L.sort((a, b) => a[4] - b[4])); } tiles.i = 0;
+  if (hi.width !== cv.width || hi.height !== cv.height) hi.setSize(cv.width, cv.height);
+  hi.scissorTest = false; copyScene.children[0].material.uniforms.t.value = low.texture; copyScene.children[0].material.uniforms.r.value = [cv.width, cv.height]; rd.setRenderTarget(hi); rd.render(copyScene, cam); rd.setRenderTarget(null); hi.scissorTest = true; shown = hi; }
 function frameTiles() {
-  const t = performance.now(); SETV('uRes', cv.width, cv.height); rd.setScissorTest(true);
-  while (tiles.i < tiles.length && performance.now() - t < 14) { const [x, y, n, aa] = tiles[tiles.i++]; rd.setScissor(x, y, n, n); SET('uAA', aa); rd.render(scene, cam); sync(); }
-  rd.setScissorTest(false); drawDots();
+  const t = performance.now(), room = Math.max(8, 14 - spaceMs / 2); SETV('uRes', cv.width, cv.height);
+  while (tiles.i < tiles.length && performance.now() - t < room) { const [x, y, n, aa] = tiles[tiles.i++]; hi.scissor.set(x, y, n, n); rd.setRenderTarget(hi); SET('uAA', aa); rd.render(scene, cam); sync(); }
+  rd.setRenderTarget(null);
 }
 
 // ---------- the loop ----------
@@ -313,9 +336,12 @@ function tick(t) {
     if (r > 1.6 && scale < home.s) scale *= Math.exp(dt * 2.4); else { const g = 1 - Math.exp(-dt * 2.2); if (r > 1e-9) { cx += toFix(ox * scale * g); cy += toFix(oy * scale * g); } if (r < .8) scale *= Math.exp(-v * dt * Math.min(1, 1.2 - r)); }
     want = scale; Music.depth(Math.log10(home.s / scale)); if (scale <= LIMIT) { scale = want = LIMIT; setDive(false); toast('10²⁸⁰. This page stops here; the fractal keeps going.'); } dirty();
   } else if (Math.abs(Math.log(want / scale)) > .002 && pivot) { const f = (want / scale) ** (1 - Math.exp(-dt * 11)); zoomAt(f, ...pivot); if (f < 1) magnet(...pivot); }
+  let show = need1 || !shown; drift(dt);
   if (need1) { need1 = false; moved = t; tiles = null; prepare(false); frameFast(); readout(); lens(); }
-  else if (!tiles && t - moved > 140) { startTiles(); }
-  else if (tiles && tiles.i < tiles.length) frameTiles();
+  else if (!tiles && t - moved > 140) { startTiles(); show = true; }
+  else if (tiles && tiles.i < tiles.length) { frameTiles(); show = true; }
+  // at rest, animate at up to 30 frames a second, or fewer on slow machines, to spare the battery
+  if (show || (!still && space() > 0 && performance.now() - drawn > Math.max(30, Math.min(250, spaceMs * 2.2)))) present();
 }
 
 // ---------- readout ----------
@@ -424,6 +450,7 @@ let quiet = false; try { quiet = localStorage.getItem('wordbrot-quiet') === '1';
 const showSnd = () => $('snd').setAttribute('aria-pressed', !quiet); showSnd();
 $('snd').onclick = () => { quiet = !quiet; showSnd(); quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-quiet', quiet ? '1' : '0'); } catch {} };
 const wake = e => { if (!quiet && !Music.playing && !e.target.closest?.('#snd')) try { Music.start(); } catch {} }; for (const n of ['click', 'keydown', 'pointerup']) addEventListener(n, wake, true);
+try { $('space').value = localStorage.getItem('wordbrot-space') ?? 1; } catch {} $('space').oninput = () => { dirty(); try { localStorage.setItem('wordbrot-space', $('space').value); } catch {} };
 $('vol').oninput = () => Music.volume(+$('vol').value); document.addEventListener('visibilitychange', () => Music.sleep(document.hidden));
 const pc = $('pad').getContext('2d', { willReadFrequently: true }); let pen = null;
 $('draw').onclick = () => $('dd').showModal(); $('cancel').onclick = () => $('dd').close(); $('clr').onclick = () => pc.clearRect(0, 0, 800, 500);
@@ -446,5 +473,5 @@ async function start(d) {
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ word: label, pal, bloom: $('bloom').value }));
 if (hot?.ready) hot.ready(d => start(d || {})); else start(hot?.data ?? {});
-window.wordbrot = { goTour, endTour, V, setWord,  get s() { return { scale, mode, q, tiles: tiles && [tiles.i, tiles.length], max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
+window.wordbrot = { goTour, endTour, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, tiles: tiles && [tiles.i, tiles.length], max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
 }

@@ -15,7 +15,7 @@ const Music = (() => {
     dive:   { r: 43, ch: [[0, 7, 15, 17, 22], [-4, 8, 12, 15, 22], [3, 10, 15, 17, 26], [-2, 5, 14, 17, 24]], b: [24, 27, 29, 31, 34, 36, 39], gap: 1.7, cut: 640, air: 1.3, sub: 1.2 },
     julia:  { r: 54, ch: [[0, 7, 11, 14], [-5, 2, 9, 14]], b: [24, 30, 31, 35, 38, 43], gap: 1.2, cut: 1700, air: .4, sub: .4 },
   };
-  let C, master, wet, lp, air, sub, analyser, mood = 'home', chord = 0, shift = 0, voices = [], timers = [], on = false, vol = .7, open = 0;
+  let C, master, wet, lp, air, sub, analyser, mood = 'home', chord = 0, shift = 0, voices = [], timers = [], on = false, vol = .7, open = 0, wave, avg = .03;
   const hz = m => 440 * 2 ** ((m - 69) / 12), pick = a => a[Math.floor(Math.random() * a.length)];
   function init() {
     C = new (window.AudioContext || window.webkitAudioContext)();
@@ -58,6 +58,11 @@ const Music = (() => {
     go(m, dir = 0) { if (m === mood && !dir) return; mood = m; if (m !== 'dive') { shift = 0; open = 0; } if (on) { enter(); if (dir) run(dir); } },
     // deeper: a new key every six powers of ten, moving round the circle of fifths, slowly opening up
     depth(e) { if (mood !== 'dive') return; const k = Math.floor(e / 6), s = ((k * 7) % 12 + 12) % 12, v = s > 6 ? s - 12 : s; open = (Math.sin(e / 9) + 1) * .7; if (v !== shift) { shift = v; if (on) { run(1, 4); enter(); } } },
+    // loudness from 0 to 1 against its own recent average, so visuals can breathe with the music
+    level() {
+      if (!on || C.state !== 'running') return 0; wave ??= new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v; s = Math.sqrt(s / wave.length);
+      avg += (s - avg) * .01; return Math.min(1, Math.max(0, (s / Math.max(avg, .004) - .7) * .8));
+    },
     sleep(h) { if (C && on) h ? C.suspend() : C.resume(); },
   };
 })();
