@@ -16,7 +16,7 @@ const PALS = [
   { name: 'Marigold', ink: '#4a0d24', paper: '#fff8e1', pop: '#ff9d5c', c: ['#ffc531', '#fff0b8', '#ff7f3f', '#c4264e', '#ff9d9d', '#fff0b8'] },
 ];
 const WORDS = ['HELLO', 'INFINITY', 'WOW', 'CHAOS', 'BOO!', 'DEEPER', 'PIZZA', 'ZOOM', 'MATHS', 'ODD', 'i²=-1', '🐙', '🦖', '🍄', '🐝', '♫', '&', '∞', 'YES & NO', 'BIG BANG', 'HI MUM'];
-let S, maskNow, pal = 0, home, cx = 0n, cy = 0n, scale = 1, want = 1, anchor = null, morph = 1, morphing = 0, dive = null, julia = false, label = 'HELLO';
+let S, maskNow, pal = 0, home, cx = 0n, cy = 0n, scale = 1, want = 1, anchor = null, morph = 1, morphing = 0, dive = null, lure = null, julia = false, label = 'HELLO';
 
 // what the forming sequence shows right now: outline, zeros, poles, height map, fractal, rounds of z²+k
 const DONE = { trace: 0, zero: 0, pole: 0, line: 1, field: 0, frac: 1, iter: 400 }, V = { ...DONE };
@@ -30,7 +30,7 @@ const FS = `precision highp float;precision highp int;precision highp sampler2D;
 uniform sampler2D uCells,uNear,uOrb;
 uniform vec2 uRes,uC,uOrg,uOff;uniform float uScale,uG,uOut,uMorph,uMu;uniform ivec2 uN;
 uniform int uDeep,uMax,uLen,uE0,uAA;uniform vec2 uH[25];uniform vec3 uPal[6],uInk;uniform vec3 uFit;
-uniform float uField,uFrac,uBail;uniform vec3 uRim,uGlow,uTer[3];uniform float uNight;
+uniform float uField,uFrac,uBail,uRimW,uPhase;uniform vec2 uCard,uInv;uniform vec3 uRim,uGlow,uTer[3];uniform float uNight;
 out vec4 o;
 vec2 mul(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
 vec2 dv(vec2 a,vec2 b){return vec2(dot(a,b),a.y*b.x-a.x*b.y)/max(dot(b,b),1e-30);}
@@ -59,7 +59,7 @@ vec4 terrain(vec2 uv){
   float on=smoothstep(1.55,1.2,abs(l+.35));c=mix(c,uTer[2],on*smoothstep(1.7,.6,b));return vec4(mix(c,mix(uInk,c,smoothstep(.2,1.3,w)),.35*on),.8*smoothstep(.4,1.9,l));
 }
 vec4 shade(vec2 uv){
-  vec2 z=vec2(0),D=vec2(0);float r=0.,mz=1e9,ds=1.;int n=0;bool esc=false;
+  vec2 z=vec2(0),D=vec2(0);float r=0.,mz=1e9,ds=1.;int n=0;bool esc=false,fuzz=false;
   if(uDeep==0){
     vec2 c=uC+uv*uScale,k,dk;field(c,k,dk);
     if(uMorph<1.){vec2 m=(c-uFit.xy)*uFit.z-vec2(.55,0);float w=uMorph*uMorph*uMorph;k=mix(m,k,w);dk=mix(vec2(uFit.z,0),dk,w);}
@@ -72,29 +72,34 @@ vec4 shade(vec2 uv){
     vec2 u=uv+uOff,kk=vec2(0),kd=vec2(0);
     for(int j=24;j>=1;j--){kd=mul(kd,u)+kk;kk=mul(kk,u)+uH[j];}
     kd=mul(kd,u)+kk;kk=mul(kk,u);
-    vec2 w=vec2(0),Z=vec2(0);int e=uE0,m=0;float s=ex2(e),kf=1.;
+    vec2 w=vec2(0),Z=vec2(0),old=vec2(9);int e=uE0,m=0;float s=ex2(e),kf=1.;bool rim=uRimW>=1.;float lim=uRes.y*3.;
+    if(rim){                                                     // on the rim: is this point in the big black body? (exact, no rounds needed)
+      vec2 d=2.*kk*s,v=mul(d,uInv);for(int i=0;i<3;i++)v=mul(d+.5*mul(v,v),uInv);if(2.*dot(uCard,v)+dot(v,v)<0.)return vec4(uInk,0);
+    }
     for(n=0;n<uMax;n++){
       D=2.*mul(Z+s*w,D)+kd*kf;w=mul(2.*Z+s*w,w)+kk*kf;m++;
       Z=orb(m);vec2 d=s*w;z=Z+d;r=dot(z,z);mz=min(mz,r);
       if(r>1e8){esc=true;ds=s;break;}
+      if(rim&&r<9.){if(length(D)*s>lim){fuzz=true;break;}vec2 g=z-old;if(n>64&&dot(g,g)<1e-12)break;if((n&(n-1))==0)old=z;}   // strands finer than a pixel; settled into a loop
       float az=max(abs(z.x),abs(z.y));
       if(m>=uLen-1||az<max(abs(d.x),abs(d.y))){int e2=int(floor(log2(max(az,1e-36))));D*=ex2(e-e2);e=e2;s=ex2(e);w=z/s;kf=ex2(uE0-e);m=0;Z=vec2(0);}
       else if(max(abs(w.x),abs(w.y))>1e6){w*=ex2(-20);D*=ex2(-20);e+=20;s=ex2(e);kf=ex2(uE0-e);}
     }
+    if(rim&&!esc&&length(D)*s>uRes.y*.15)fuzz=true;
   }
-  if(!esc)return vec4(mix(uInk,mix(uInk,uPal[4],.55),.42*pow(clamp(mz,0.,1.),.55)),0);
-  float R=sqrt(r),mu=float(n)+1.-log2(log(R)/9.21034),l=length(D)*ds;
-  float px=R*log(R)/max(l,1e-30)*uRes.y*.5;                       // distance to the set, in pixels
-  float x=max(mu-uMu,0.);vec3 col=ramp(.27*log(1.+x*.55)+.0105*x);
+  if(!esc&&!fuzz)return vec4(mix(uInk,mix(uInk,uPal[4],.55),.42*pow(clamp(mz,0.,1.),.55)),0);
+  float R=sqrt(r),mu=fuzz?float(n)+1.:float(n)+1.-log2(log(R)/9.21034),l=length(D)*ds;
+  float px=fuzz?0.:R*log(R)/max(l,1e-30)*uRes.y*.5;                       // distance to the set, in pixels
+  float x=max(mu-uMu,0.),tone=.27*log(1.+x*.55)+.0105*x;if(uRimW>0.)tone=mix(tone,uPhase+.28*log(max(mu-1.5,1.)),uRimW);vec3 col=ramp(tone);
   vec2 nrm=dv(z,D);nrm/=max(length(nrm),1e-20);
   float li=dot(nrm,vec2(-.6,.8))*smoothstep(.3,3.,px),near=1./(1.+px/(uRes.y*.07));
   col*=1.+near*.3*li;col+=near*.16*max(li,0.);
-  float h=px/uRes.y,sp=1.-1./(1.+h*h*500.+h*5.);
+  float h=px/uRes.y*(1.+3.*uRimW),sp=1.-1./(1.+h*h*500.+h*5.);
   if(uNight>0.){                                                 // dark palettes: colour lives near the edge, open space falls to night
     col=mix(uPal[0],min(col,1.),.07+.8/(1.+h*h*420.+h*9.));
     col=1.-(1.-col)*(1.-uGlow*(.4/(1.+h*70.)+.14/(1.+h*12.)));
   }
-  vec3 rim=uNight>0.?mix(mix(uPal[2],ramp(.27*log(1.+x*.55)+.0105*x+.12),.25),uRim,.2+.55*smoothstep(0.,.9,px)):uRim;
+  vec3 rim=uNight>0.?mix(mix(uPal[2],ramp(tone+.12),.25),uRim,.2+.55*smoothstep(0.,.9,px)):uRim;
   return mix(vec4(rim,0),vec4(col,sp),smoothstep(0.,1.1,px));
 }
 void main(){
@@ -115,8 +120,8 @@ ${[...Array(LAYERS)].map((_, i) => `if(uL[${i}].w>0.){p=uv*uL[${i}].z+uL[${i}].x
 if(uR<1.)c=mix(vec4(uBg,1),c,clamp(uR*1.7-.7*c.a,0.,1.));o=c;}`;
 let comp, stackScene; const Y = { uL: { value: [] }, uRes: { value: [1, 1] }, uAsp: { value: 1 }, uR: { value: 1 }, uBg: { value: [0, 0, 0] } }; for (let i = 0; i < LAYERS; i++) Y['T' + i] = { value: null };
 function initGL() {
-  for (const k of ['uCells', 'uNear', 'uOrb', 'uRes', 'uC', 'uOrg', 'uOff', 'uScale', 'uG', 'uOut', 'uMorph', 'uMu', 'uN', 'uDeep', 'uMax', 'uLen', 'uE0', 'uAA', 'uH', 'uPal', 'uInk', 'uRim', 'uGlow', 'uTer', 'uNight', 'uFit', 'uField', 'uFrac', 'uBail']) U[k] = { value: null };
-  Object.assign(U.uOff, { value: [0, 0] }); U.uH.value = new Float32Array(50); U.uLen.value = 1; U.uE0.value = 0; U.uBail.value = 1e8; U.uField.value = 0; U.uFrac.value = 1; U.uAA.value = 1;
+  for (const k of ['uCells', 'uNear', 'uOrb', 'uRes', 'uC', 'uOrg', 'uOff', 'uScale', 'uG', 'uOut', 'uMorph', 'uMu', 'uN', 'uDeep', 'uMax', 'uLen', 'uE0', 'uAA', 'uH', 'uPal', 'uInk', 'uRim', 'uGlow', 'uTer', 'uNight', 'uFit', 'uField', 'uFrac', 'uBail', 'uRimW', 'uPhase', 'uCard', 'uInv']) U[k] = { value: null };
+  Object.assign(U.uOff, { value: [0, 0] }); U.uH.value = new Float32Array(50); U.uLen.value = 1; U.uE0.value = 0; U.uBail.value = 1e8; U.uField.value = 0; U.uFrac.value = 1; U.uAA.value = 1; U.uRimW.value = U.uPhase.value = 0; U.uCard.value = [1, 0]; U.uInv.value = [0, 0];
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const raw = (vertexShader, fragmentShader, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const full = m => { const o = new THREE.Mesh(tri, m), q = new THREE.Scene(); o.frustumCulled = false; q.add(o); return q; };
@@ -197,16 +202,18 @@ function setWord(w, fly) { w = w.trim().slice(0, 24); if (!w) return; if (build(
 
 // ---------- anchors: the high-precision reference for deep views ----------
 const corner = () => Math.hypot(1, cv.width / cv.height);
+// The rim point this view is close to, if any: deep views are drawn from it.
+const onRim = () => [dive, lure].find(E => { if (!E || E.S !== S) return false; const d = Math.hypot(toNum(cx - E.cx), toNum(cy - E.cy)); return d < 7.5 * scale && d + corner() * scale < .4 * E.dist; }) || null;
 const need = () => Math.ceil(-Math.log2(scale)) + 70;
-function makeAnchor() {
-  const R = corner(), P = Math.min(FP, Math.ceil((need() + 30) / 64) * 64); let ax = cx, ay = cy, K, O, on = null, PP = P;
-  if (dive && dive.S === S) { const ox = toNum(cx - dive.cx) / scale, oy = toNum(cy - dive.cy) / scale; if (Math.hypot(ox, oy) < 6) on = dive.refine(need() + 20); }
+function makeAnchor(rest) {
+  const R = corner(), P = Math.min(FP, Math.ceil((need() + 30) / 64) * 64); let ax = cx, ay = cy, K, O, PP = P; const on = onRim(), lv = on ? on.pick(scale) : -1;
   let max = 6000, seen = [];
-  if (on) { ax = on.cx; ay = on.cy; PP = FP + 64; O = on.O ??= new Orbit(on.K, PP); K = on.K; }
+  if (on) { const l = on.level(lv); ax = on.cx; ay = on.cy; PP = 1e9; O = l.O ??= new Orbit(l.k.map(v => toFix(v, 128)), 128); }
   else { K = fbig(S, ax, ay, P); O = new Orbit(K, P); }
   let T, off, span = 1;
   for (let pass = 0; ; pass++) {
-    T = taylor(S, toNum(ax), toNum(ay), 24); off = [toNum(cx - ax) / scale, toNum(cy - ay) / scale]; O.extend(max);
+    if (lv > 0) { const h = on.level(lv).h; T = { hr: new Float64Array(25), hi: new Float64Array(25), dist: scale * 1e5 }; T.hr[1] = h[0]; T.hi[1] = h[1]; [T.hr[0], T.hi[0]] = on.level(0).k; } else T = taylor(S, toNum(ax), toNum(ay), 24);
+    off = [toNum(cx - ax) / scale, toNum(cy - ay) / scale]; O.extend(max);
     const J = 6, best = { n: O.done ? O.re.length : max, u: 0, v: 0 }, m = 12, asp = cv.width / cv.height, bx = pass ? span : asp, by = pass ? span : 1; if (!pass) seen = [];
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
       const u = ((i + .5) / m * 2 - 1) * bx, v = ((j + .5) / m * 2 - 1) * by, x = (u + (pass ? 0 : off[0])) * scale, y = (v + (pass ? 0 : off[1])) * scale; let a = 0, b = 0;
@@ -218,8 +225,8 @@ function makeAnchor() {
     ax += toFix(best.u); ay += toFix(best.v); K = [K[0] + toFix(best.a, P), K[1] + toFix(best.b, P)]; O = new Orbit(K, P); span = pass ? span * .3 : .25;
   }
   const s = seen.sort((a, b) => a - b), out = s.filter(n => n < max), hi = out[Math.floor(out.length * .95)] || 300;
-  max = Math.min(6000, Math.max(400, Math.round(hi * 1.5 + 250))); O.extend(max + 2);
-  anchor = { ax, ay, T, O, scale, max, mu: out[0] || 0, P: PP, on, cx, cy, S };
+  max = on && lv ? Math.min(6000, 150 + (rest ? 16 : 9) * (out[0] || 100)) : Math.min(6000, Math.max(400, Math.round(hi * 1.5 + 250))); O.extend(max + 2);
+  anchor = { ax, ay, T, O, scale, max, mu: out[0] || 0, P: PP, on, lv, cx, cy, S };
   const n = Math.min(O.re.length, max + 2), d = new Float32Array(1024 * Math.ceil(n / 1024) * 2); for (let i = 0; i < n; i++) { d[2 * i] = O.re[i]; d[2 * i + 1] = O.im[i]; }
   anchor.len = n; if (gl) upload('uOrb', 1024, d, true);
 }
@@ -234,8 +241,9 @@ function prepare(rest) {
     mode = 'wide'; anchor = null; SET('uDeep', 0); SETV('uC', x, y); SET('uScale', scale); SET('uMax', V.iter < 300 ? Math.round(V.iter) : scale < home.s * .1 ? 700 : 320); SET('uMu', 3.12); muNow = 3.12; return;
   }
   let A = anchor; const far = () => Math.max(Math.abs(toNum(cx - A.ax)), Math.abs(toNum(cy - A.ay))) / scale;
-  if (!A || A.S !== S || (dive && !A.on && far() > 1) || far() > 8 || A.P < need() || scale < A.scale / (A.on ? 6 : 24) || scale > A.scale * 12 || (scale * (corner() + far()) > .4 * A.T.dist) || (rest && (A.cx !== cx || A.cy !== cy || A.scale !== scale))) { makeAnchor(); A = anchor; }
-  mode = 'deep';
+  if (!A || A.S !== S || A.on !== onRim() || (A.on && A.lv !== A.on.pick(scale)) || far() > 8 || A.P < need() || scale < A.scale / (A.on ? 6 : 24) || scale > A.scale * 12 || (scale * (corner() + far()) > .4 * A.T.dist) || (rest && (A.cx !== cx || A.cy !== cy || A.scale !== scale))) { makeAnchor(rest); A = anchor; }
+  mode = 'deep'; const w = A.on ? Math.min(1, Math.max(0, Math.log(.3 / A.on.size(scale)) / Math.log(.3 / .05))) : 0; SET('uRimW', w * w * (3 - 2 * w));
+  if (A.on) { const l = A.on.level(A.lv), [a, b] = [1 - l.u[0], -l.u[1]], q = a * a + b * b; SETV('uCard', ...l.u); SETV('uInv', a / q, -b / q); SET('uPhase', .125 * l.ln % 1); }
   const T = A.T, l1 = Math.log2(Math.hypot(T.hr[1], T.hi[1]) || 1e-300) + Math.log2(scale), e0 = Math.floor(l1), H = new Float32Array(50);
   let f = 2 ** (Math.log2(scale) - e0);
   for (let j = 1; j <= 24; j++) { H[2 * j] = T.hr[j] * f; H[2 * j + 1] = T.hi[j] * f; f *= scale; }
@@ -348,42 +356,11 @@ function zoomAt(k, px, py) {                       // keep the point under (px,p
   const s = Math.min(home.s * 1.6, Math.max(LIMIT, scale * k)), d = scale - s, u = (2 * px - innerWidth) / innerHeight, v = (innerHeight - 2 * py) / innerHeight;
   cx += toFix(u * d); cy += toFix(v * d); scale = s; clampView(); need1 = true;
 }
-// Which way, and how far (in view units), is the fractal's edge from a screen point? Null when it never escapes.
 const near = (u, v) => mode === 'deep' && anchor && anchor.S === S && Math.hypot(u + toNum(cx - anchor.ax), v + toNum(cy - anchor.ay)) < .45 * anchor.T.dist;
-function toEdge(px, py) {
-  const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, use = near(u, v); let kr = 0, ki = 0, dr, di, O = null;
-  if (use) {
-    const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; dr = di = 0;
-    for (let j = 16; j >= 0; j--) { let t = dr * x - di * y + a; di = dr * y + di * x + b; dr = t; if (j) { t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } else { t = a * x - b * y; b = a * y + b * x; a = t; } }
-    kr = a; ki = b; O = anchor.O;
-  } else { const F = fval(S, toNum(cx) + u, toNum(cy) + v); kr = F.re; ki = F.im; dr = kr * F.pr[1] - ki * F.pi[1]; di = kr * F.pi[1] + ki * F.pr[1]; }
-  dr *= scale; di *= scale; const Zr = O ? O.re : [0, 0], Zi = O ? O.im : [0, 0], L = O ? O.re.length : 1, N = O ? anchor.max : 700; let x = 0, y = 0, m = 0, zr = 0, zi = 0, p = 0, q = 0;
-  for (let n = 0; n < N; n++) {
-    let t = 2 * (zr * p - zi * q) + dr; q = 2 * (zr * q + zi * p) + di; p = t; const a = 2 * Zr[m] + x, b = 2 * Zi[m] + y; t = a * x - b * y + kr; y = a * y + b * x + ki; x = t; if (O) m++;
-    zr = Zr[m] + x; zi = Zi[m] + y; const r = zr * zr + zi * zi;
-    if (r > 1e8) { const l = .5 * Math.log(r), w = p * p + q * q || 1e-300; return [-(zr * p + zi * q) / w * l, -(zi * p - zr * q) / w * l]; }
-    if (O && (m >= L - 1 || r < x * x + y * y)) { x = zr; y = zi; m = 0; }
-  }
-  return null;
-}
-let told = 0, lure = null;
-function magnet(px, py, free = .5) {                          // hand zooming leans gently towards the edge, so there is always something to see
-  if (scale > home.s * .5) return; const e = toEdge(px, py);
-  if (!e) {                                       // inside the set there is no slope to follow, so lean to a known edge point
-    const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, x = toNum(cx) + u, y = toNum(cy) + v;
-    if (scale > 1e-7 && (!lure || lure.S !== S || Math.hypot(lure.x - x, lure.y - y) > S.s * 1.5)) {
-      const o = S.outline.reduce((a, c) => Math.hypot(c[0] - x, c[1] - y) < Math.hypot(a[0] - x, a[1] - y) ? c : a); let best = null;
-      for (let i = 0; i < MINI * 2; i++) { const t = findTarget(S, o[0], o[1], i >> 1, i & 1), d = t && Math.hypot(t.x - x, t.y - y); if (t && (!best || d < best.d)) best = Object.assign(t, { d }); }
-      lure = best;
-    }
-    if (lure && lure.S === S) {
-      lure.refine(need() + 30); const a = toNum(lure.cx - cx) - u, b = toNum(lure.cy - cy) - v, d = Math.hypot(a, b) / scale;
-      if (d < 1e6) { const g = d > .25 ? (d - .25) / d * .4 : 0; cx += toFix(a * g); cy += toFix(b * g); return; }
-    }
-    if (performance.now() - told > 9000) { told = performance.now(); toast('You’re inside the set, where it’s solid all the way down. Press Dive to steer back to the edge.', 5000); }
-    return;
-  }
-  const r = Math.hypot(...e), g = r > free ? Math.min(.6, r - free) / r * .3 : 0; if (g) { cx += toFix(e[0] * g * scale); cy += toFix(e[1] * g * scale); }
+function magnet(px, py) {                          // hand zooming leans gently towards the rim of the black, so there is always something to see
+  if (scale > home.s * .5) return; const u = (2 * px - innerWidth) / innerHeight, v = (innerHeight - 2 * py) / innerHeight, off = () => [toNum(lure.cx - cx) / scale - u, toNum(lure.cy - cy) / scale - v];
+  if (!lure || lure.S !== S || (scale > 1e-11 && (scale < lure.at / 4 || Math.hypot(...off()) > 3))) { lure = rimNear(S, toNum(cx) + u * scale, toNum(cy) + v * scale, scale) || lure; if (!lure || lure.S !== S) return; lure.at = scale; }
+  const [a, b] = off(), d = Math.hypot(a, b), o = home.box, free = .45 * Math.min(o[2] - o[0], o[3] - o[1]) / innerHeight, g = d > free ? (d - free) / d * .3 : 0; if (g && d < 1e6) { cx += toFix(a * g * scale); cy += toFix(b * g * scale); }
 }
 function clampView() { const [x0, y0, x1, y1] = S.box, x = toNum(cx), y = toNum(cy); if (x < x0 - 1) cx = toFix(x0 - 1); if (x > x1 + 1) cx = toFix(x1 + 1); if (y < y0 - 2) cy = toFix(y0 - 2); if (y > y1 + 2) cy = toFix(y1 + 2); }
 function tick(t) {
@@ -402,8 +379,9 @@ function tick(t) {
     const g = Math.min(1, (scale / home.s) ** 1.2 * k * 2.2); cx += (toFix(home.x) - cx) * B(Math.round(g * 1e6)) / 1000000n; cy += (toFix(home.y) - cy) * B(Math.round(g * 1e6)) / 1000000n;
     if (f < .003) { flyHome = 0; cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty();
   } else if (dive) {
-    dive.refine(need() + 30); const ox = toNum(dive.cx - cx) / scale, oy = toNum(dive.cy - cy) / scale, r = Math.hypot(ox, oy), v = +$('speed').value * .55;
-    if (r > 1.6 && scale < home.s) scale *= Math.exp(dt * 2.4); else { const g = 1 - Math.exp(-dt * 2.2); if (r > 1e-9) { cx += toFix(ox * scale * g); cy += toFix(oy * scale * g); } if (r < .8) scale *= Math.exp(-v * dt * Math.min(1, 1.2 - r)); }
+    // the rim stays just below the middle of the space the panels leave free, at every zoom
+    const b = home.box, out = .35 * Math.min(b[2] - b[0], b[3] - b[1]) / innerHeight, X = dive.out[0] * out + home.right / innerHeight, Y = dive.out[1] * out - home.lift, ox = toNum(dive.cx - cx) / scale + X, oy = toNum(dive.cy - cy) / scale + Y, r = Math.hypot(ox, oy), v = +$('speed').value * .55, s0 = scale;
+    if (r > 1.6 && scale < home.s) scale *= Math.exp(dt * 2.4); else { const g = 1 - Math.exp(-dt * 2.2); if (r > 1e-9) { cx += toFix(ox * scale * g); cy += toFix(oy * scale * g); } if (r < .8) { scale *= Math.exp(-v * dt * Math.min(1, 1.2 - r)); cx += toFix(X * (scale - s0)); cy += toFix(Y * (scale - s0)); } }
     want = scale; Music.depth(Math.log10(home.s / scale)); if (scale <= LIMIT) { scale = want = LIMIT; setDive(false); toast('10²⁸⁰. This page stops here; the fractal keeps going.'); } dirty();
   } else if (Math.abs(Math.log(want / scale)) > .002 && pivot) { const f = (want / scale) ** (1 - Math.exp(-dt * 11)); zoomAt(f, pivot[0], pivot[1]); if (f < 1) magnet(...pivot); }
   drift(dt); if (tour >= 0) film(); if (need1) { readout(); if (tour < 0) lens(); }
@@ -444,16 +422,16 @@ function lens(k) {
 function setDive(on) { if (!on) dive = null; $('dive').setAttribute('aria-pressed', !!on); const s = $('dive').querySelector('span'); s.textContent = on ? 'Stop' : 'Dive'; $('dive').setAttribute('aria-label', on ? 'Stop diving' : 'Dive'); }
 function startDive(quietly) {
   flyHome = 0; morphing = 0; morph = 1; forming = 0; tw = null; Object.assign(V, DONE); const x = toNum(cx), y = toNum(cy), asp = innerWidth / innerHeight, wide = scale > home.s * .3; let T = null;
-  const pts = S.outline.map(p => [p[0], p[1], Math.max(Math.abs(p[0] - x) / asp, Math.abs(p[1] - y))]);
-  const pool = wide ? pts.filter(p => p[2] < scale * .8) : pts.sort((a, b) => a[2] - b[2]).slice(0, 3), src = pool.length ? pool : pts;
-  for (let i = 0; i < 40 && !T; i++) { const p = src[Math.floor(Math.random() * src.length)]; T = findTarget(S, p[0], p[1], Math.floor(Math.random() * MINI), Math.random() < .5); }
-  if (T) { dive = T; anchor = null; setDive(true); if (!quietly) Music.go('dive', -1); dirty(); }
+  if (!wide) T = onRim() || rimNear(S, x, y, scale);
+  const pool = S.outline.filter(p => Math.max(Math.abs(p[0] - x) / asp, Math.abs(p[1] - y)) < scale * .8), src = pool.length ? pool : S.outline;
+  for (let i = 0; i < 40 && !T; i++) T = rimPoint(S, ...src[Math.floor(Math.random() * src.length)]);
+  if (T) { dive = lure = T; T.at = scale; anchor = null; setDive(true); if (!quietly) Music.go('dive', -1); dirty(); }
 }
 
 // ---------- the story: narrated history, then how the word forms, then what each button does ----------
 // story.js has the words, cues.js the caption times, voice/ the recordings. SCENES says what each chapter shows:
 // v: view settings, classic: the plain Mandelbrot set in place of the word, at: things to do as caption 0, 1, 2... starts
-const MINI = 11, TURN = [-.00011013936, -.00017562523];                       // the little set in Seahorse Valley that both flights end at (see SPOTS), with its size and direction
+const MINI = 0, TURN = [-.00011013936, -.00017562523];                       // the little set in Seahorse Valley that both flights end at (see SPOTS), with its size and direction
 const SCENES = {
   hello: { v: {}, m: 'home', fly: C => [[C[1] + 1.2, 0], [C[2] + .3, .24], [C[2] + 5, .47], [C[2] + 7, .56], [C[3] + .2, 1]], at: { 2: () => Music.go('dive', 1), 4: () => goal = { ...goal, frac: 0 } } },
   julia: { v: { frac: 0, line: 0 }, m: 'julia' },
@@ -482,7 +460,7 @@ let goal = DONE, storyT = 0, cue = -1, held = false, waiting = 0, heard = false,
 // ---------- camera flights that follow the voice ----------
 let trip = null;
 function journey(q) {                               // from the whole picture to the little set: both ends, and how far along at each moment
-  if (trip) return trip; let T, d;
+  if (trip) return trip; lure = null; let T, d;
   if (q.classic) { const [a, b] = spot(MINI, false); d = [home.k, 0]; T = { cx: toFix(home.mx) + toFix(toNum(a, FP + 64) / home.k + .55 / home.k), cy: toFix(home.my) + toFix(toNum(b, FP + 64) / home.k) }; }
   else { const m = (S.box[0] + S.box[2]) / 2, L = [...S.outline].sort((a, c) => Math.abs(a[0] - m) + (S.box[3] - a[1]) * 3 - Math.abs(c[0] - m) - (S.box[3] - c[1]) * 3); for (let i = 0; i < 40 && !T; i++) T = findTarget(S, ...L[i * 3], MINI, false); T.refine(110); const F = fval(S, T.x, T.y); d = [F.re * F.pr[1] - F.im * F.pi[1], F.re * F.pi[1] + F.im * F.pr[1]]; }
   const n = Math.hypot(...d), z = Math.hypot(...TURN), g = (a, b) => (a * b) / n / n, box = home.box, end = 2.5 * z / n * innerHeight / Math.min(box[2] - box[0], box[3] - box[1]) * .95;
@@ -583,7 +561,7 @@ cv.addEventListener('pointermove', e => {
   ptr = [e.clientX, e.clientY]; const p = ps.get(e.pointerId); if (!p) { if (julia) lens(); return; }
   const dx = e.clientX - p[0], dy = e.clientY - p[1], n = ps.size; ps.set(e.pointerId, ptr);
   cx -= toFix(2 * dx / innerHeight * scale / n); cy += toFix(2 * dy / innerHeight * scale / n); clampView();
-  if (n === 2) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 10) { const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; zoomAt(pinch / d, X, Y); if (d > pinch) magnet(X, Y, .9); want = scale; } pinch = d; } dirty();
+  if (n === 2) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 10) { const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; zoomAt(pinch / d, X, Y); if (d > pinch) magnet(X, Y); want = scale; } pinch = d; } dirty();
 });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { ps.delete(e.pointerId); pinch = 0; });
 const middle = () => [(innerWidth - home.right) / 2, innerHeight * (1 - home.lift) / 2];
@@ -643,5 +621,5 @@ async function start(d) {
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ word: label, pal, bloom: $('bloom').value }));
 if (hot?.ready) hot.ready(d => start(d || {})); else start(hot?.data ?? {});
-window.wordbrot = { goTour, endTour, formulaText, get story() { return { tour, id: STORY[tour]?.id, t: storyT, cue, held, voice: Voice.at, live: Voice.live }; }, skipTo(t) { storyT = t; }, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, keys: keys.map(k => +(k.s / scale).toFixed(2)), job: job && [job.i, job.L.length, job.aa], done: keys.some(k => exact(k) && k.aa > 1), rate, soft: !!base && base.s === scale && base.x === cx && base.y === cy && base.key === sceneKey && !keys.some(k => covers(k, 2.6)), max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
+window.wordbrot = { goTour, endTour, formulaText, get story() { return { tour, id: STORY[tour]?.id, t: storyT, cue, held, voice: Voice.at, live: Voice.live }; }, skipTo(t) { storyT = t; }, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, keys: keys.map(k => +(k.s / scale).toFixed(2)), job: job && [job.i, job.L.length, job.aa], done: keys.some(k => exact(k) && k.aa > 1), rate, soft: !!base && base.s === scale && base.x === cx && base.y === cy && base.key === sceneKey && !keys.some(k => covers(k, 2.6)), max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, goRim(T, sc) { stopAuto(); lure = T; T.at = sc; cx = T.cx + toFix(T.out[0] * .3 * sc); cy = T.cy + toFix(T.out[1] * .3 * sc); scale = want = sc; anchor = null; dirty(); }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
 }

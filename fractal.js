@@ -158,9 +158,8 @@ function follow(O, dr, di, max) {
   return max;
 }
 
-// ---------- endless targets: pre-periodic (Misiurewicz) points, where the fractal repeats forever ----------
-const SPOTS = [[4, 1, -.10109636, .95628651], [6, 2, -1.26036298, .35532648], [8, 1, .34982274, .70172365], [9, 2, -.70706686, .47539262], [8, 1, .38472743, .10928329], [5, 2, -1.25558198, .40203886], [6, 1, .3698552, .67144825], [6, 1, -.01660572, 1.00600183], [4, 3, -.02721987, .99545453], [6, 1, .43792424, .34189208], [9, 2, -1.1485065, .3377511],
-  [0, 29, -.745098759, .118252516]];                 // the last one is the middle of a little Mandelbrot set in Seahorse Valley
+// ---------- the little Mandelbrot set in Seahorse Valley that the story's flights end at ----------
+const SPOTS = [[0, 29, -.745098759, .118252516]];
 const spotCache = {};
 function spot(i, conj) {                           // solve z_{m+p}(k) = z_m(k) to full precision
   if (!spotCache[i]) {
@@ -181,29 +180,66 @@ function spot(i, conj) {                           // solve z_{m+p}(k) = z_m(k) 
   }
   const [a, b] = spotCache[i]; return [a, conj ? -b : b];
 }
-// the point c nearest (x,y) with f(c) = spot
-function findTarget(S, x, y, i, conj) {
-  const [m, p, kx, ky0] = SPOTS[i], ky = conj ? -ky0 : ky0, lk = Math.log(Math.hypot(kx, ky)), ak = Math.atan2(ky, kx);
+// the point c nearest (x,y) with f(c) = kx + i ky
+function solve(S, x, y, kx, ky) {
+  const lk = Math.log(Math.hypot(kx, ky)), ak = Math.atan2(ky, kx);
   for (let it = 0; it < 60; it++) {
     const F = fval(S, x, y), a = lk - F.l; let b = ak - F.ph; b -= 2 * Math.PI * Math.round(b / 2 / Math.PI);
     const g = F.pr[1], h = F.pi[1], q = g * g + h * h || 1e-9; let dx = (a * g + b * h) / q, dy = (b * g - a * h) / q;
     const r = Math.hypot(dx, dy), lim = S.s * .2; if (r > lim) { dx *= lim / r; dy *= lim / r; }
     x += dx; y += dy;
-    if (r < 1e-13) {
-      const K = spot(i, conj); let cx = toFix(x), cy = toFix(y);
-      const D = fval(S, x, y), gr = D.re * D.pr[1] - D.im * D.pi[1], gi = D.re * D.pi[1] + D.im * D.pr[1], qq = gr * gr + gi * gi;
-      return { x, y, K, i, conj, bits: 40, cx, cy, S,
-        refine(want) {                              // each Newton step adds ~36+ bits
-          while (this.bits < Math.min(want, FP - 44)) {
-            const P = Math.min(FP, Math.ceil((this.bits + 160) / 64) * 64), F = fbig(S, this.cx, this.cy, P), sh = B(FP + 64 - P);
-            const er = toNum((K[0] >> sh) - F[0], P), ei = toNum((K[1] >> sh) - F[1], P);
-            const dx = (er * gr + ei * gi) / qq, dy = (ei * gr - er * gi) / qq;
-            this.cx += toFix(dx); this.cy += toFix(dy);
-            this.bits = Math.max(this.bits + 8, Math.min(P - 40, 36 - Math.log2(Math.hypot(dx, dy) || 2 ** -FP)));
-          }
-          return this;
-        } };
-    }
+    if (r < 1e-13) { const D = fval(S, x, y); return { x, y, dist: D.dist, gr: D.re * D.pr[1] - D.im * D.pi[1], gi: D.re * D.pi[1] + D.im * D.pr[1] }; }   // with f'(c)
   }
   return null;
+}
+function findTarget(S, x0, y0, i, conj) {
+  const [, , kx, ky] = SPOTS[i], c = solve(S, x0, y0, kx, conj ? -ky : ky); if (!c) return null;
+  const { x, y, gr, gi } = c, K = spot(i, conj), qq = gr * gr + gi * gi;
+  return { x, y, K, i, conj, bits: 40, cx: toFix(x), cy: toFix(y), S,
+    refine(want) {                                  // each Newton step adds ~36+ bits
+      while (this.bits < Math.min(want, FP - 44)) {
+        const P = Math.min(FP, Math.ceil((this.bits + 160) / 64) * 64), F = fbig(S, this.cx, this.cy, P), sh = B(FP + 64 - P);
+        const er = toNum((K[0] >> sh) - F[0], P), ei = toNum((K[1] >> sh) - F[1], P);
+        const dx = (er * gr + ei * gi) / qq, dy = (ei * gr - er * gi) / qq;
+        this.cx += toFix(dx); this.cy += toFix(dy);
+        this.bits = Math.max(this.bits + 8, Math.min(P - 40, 36 - Math.log2(Math.hypot(dx, dy) || 2 ** -FP)));
+      }
+      return this;
+    } };
+}
+
+// ---------- endless targets: points on the rim of the big black body ----------
+// The rim of the main cardioid is k(t) = u/2 - u²/4 with u = exp(2πit). Round a point whose t has the continued fraction
+// 1/(a+1/(b+1/(c+...))) with small a, b, c..., there are bulbs of every size at every depth, so black and colour always share the view.
+// Dropping the first number, t -> a - 1/t, stretches the rim by 1/t² and lands on another such point with the same bulbs round it: the rim
+// repeats itself at ever smaller sizes. A view too deep to iterate directly is drawn from that larger copy ("level" = numbers dropped).
+const RIM_TOP = .04, frac = D => D.reduceRight((v, a) => 1 / (a + v), 0);
+const rim = t => { const a = 2 * Math.PI * t, u = [Math.cos(a), Math.sin(a)], v = [1 - u[0], -u[1]], p = u[0] * v[0] - u[1] * v[1], q = u[0] * v[1] + u[1] * v[0]; return { u, k: [u[0] / 2 - (u[0] * u[0] - u[1] * u[1]) / 4, u[1] / 2 - u[0] * u[1] / 2], d: [-Math.PI * q, Math.PI * p] }; };   // u, k and dk/dt
+const digit = () => [1, 1, 1, 2, 2, 2, 3, 3, 4][Math.floor(Math.random() * 9)];
+function rimPoint(S, x, y, t, tol) {               // near (x,y); t: where along the rim, to within tol (or anywhere)
+  const D = []; if (t !== undefined) { t -= Math.floor(t); let r = t, q = 1, q0 = 0; while (D.length < 30 && q * q * tol < 1 && r > 1e-6) { const a = Math.min(8, Math.floor(1 / r)); D.push(a); r = 1 / r - Math.floor(1 / r); [q, q0] = [a * q + q0, q]; } }
+  const grow = n => { while (D.length < n) D.push(digit()); return D; };
+  const R = rim(frac(grow(40))), c = solve(S, x, y, ...R.k); if (!c) return null;
+  const { gr, gi } = c, g = Math.hypot(gr, gi), d = Math.hypot(...R.d), ox = R.d[1] / d, oy = -R.d[0] / d;                     // outward, in k
+  const L = [{ ...R, t: frac(D.slice(0, 40)), ln: 0, h: [gr, gi] }]; let j = 0;
+  const level = n => {                              // h: how a step in c becomes a step in the copy's k
+    while (L.length <= n) {
+      const i = L.length, p = L[i - 1], t = frac(grow(i + 40).slice(i, i + 40)), r = rim(i & 1 ? -t : t), ln = p.ln - 2 * Math.log(p.t), m = Math.exp(ln) / d / d;
+      const a = (r.d[0] * R.d[0] + r.d[1] * R.d[1]) * m, b = (r.d[1] * R.d[0] - r.d[0] * R.d[1]) * m; L.push({ ...r, t, ln, h: [a * gr - b * gi, a * gi + b * gr] });
+    }
+    return L[n];
+  };
+  const size = (n, s) => Math.hypot(...level(n).h) * s;
+  return { S, x: c.x, y: c.y, dist: c.dist, cx: toFix(c.x), cy: toFix(c.y), out: [(ox * gr + oy * gi) / g, (oy * gr - ox * gi) / g], size: s => g * s, level,
+    pick(s) { while (j && size(j, s) > RIM_TOP) j--; while (size(j + 1, s) <= RIM_TOP) j++; return j; } };
+}
+// the rim point closest to (x,y), for a view of half-height s
+function rimNear(S, x, y, s) {
+  let best = null; const tries = [[x, y]], o = S.outline.reduce((a, c) => Math.hypot(c[0] - x, c[1] - y) < Math.hypot(a[0] - x, a[1] - y) ? c : a); tries.push(o);
+  for (let n = 0; n < tries.length; n++) {
+    const F = fval(S, ...tries[n]), a = 1 - 4 * F.re, b = -4 * F.im, m = Math.hypot(a, b), r = Math.sqrt((m + a) / 2), i = Math.sign(b || 1) * Math.sqrt((m - a) / 2), t = Math.atan2(-i, 1 - r) / 2 / Math.PI;
+    const g = Math.exp(Math.min(F.l, 50)) * Math.hypot(F.pr[1], F.pi[1]), T = rimPoint(S, ...tries[n], t, Math.max(1e-13, .03 * g * s)); if (!T) continue;
+    T.d = Math.hypot(T.x - x, T.y - y); if (!best || T.d < best.d) best = T; if (n < 3 && T.d > s) tries.push([T.x, T.y]);
+  }
+  return best;
 }

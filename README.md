@@ -20,7 +20,9 @@ Then go to http://localhost:8000. Add a word to the address to start with it, su
 
 The Mandelbrot set asks whether `z → z² + k` stays small, with `k` being the point itself. Here `k = f(point)`, where `f` is a fraction of complex polynomials with a zero every small step just inside the outline and a pole just outside it. `f` is small inside the letters and large outside, so the edge becomes one bent Mandelbrot set per zero.
 
-Every view is recalculated from that formula. Deep views follow a high-precision reference orbit (perturbation theory), down to a zoom of about 10^280.
+Views are calculated live from that formula. Deep views follow a high-precision reference orbit (perturbation theory), down to a zoom of about 10^280.
+
+**Dive** and zooming stay on the rim of the black shape, so black and colour always share the screen. A straight calculation there gets slower the deeper you go, until it is impossible. The rim repeats itself, though: a deep piece of it has the same black shapes as a larger piece elsewhere on the rim. So on the rim, deep views are drawn from that larger matching piece, turned and scaled to fit. The shapes match. The fine threads between them are drawn less dense than they really are at that depth.
 
 While you move, the page flies through finished sharp pictures and prepares the next one in the background, so zooming never has to wait for a full redraw.
 
