@@ -61,18 +61,12 @@ input[type=range]{accent-color:var(--solid);width:112px;height:44px;margin:0}
 #lens{position:fixed;right:16px;top:98px;width:132px;pointer-events:none;text-align:center}
 #lens canvas{width:132px;height:132px;border-radius:50%;border:4px solid var(--line);display:block;background:var(--ground)}
 #lens span{display:inline-block;margin-top:-10px;position:relative;background:var(--paper);border-radius:10px;padding:3px 10px;font-size:13px}
-#lens.big{right:auto;left:50%;top:92px;width:min(300px,calc(100vh - 420px));min-width:170px;transform:translateX(-50%)}#lens.big canvas{width:100%;height:auto;aspect-ratio:1;border:0;box-shadow:0 0 60px var(--edge)}.guide #lens span{display:none}#lens.big span{display:none}
+.guide #lens span{display:none}
 #pin{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border:3px solid var(--pop);border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px var(--ground)}
-#board{position:fixed;left:50%;top:92px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));pointer-events:none;text-align:center;font-size:clamp(17px,4.6vw,26px)}
-#board>*{margin:0 auto;animation:pop .7s both}@keyframes pop{from{opacity:0;transform:translateY(10px)}}
-#board pre{font:700 min(2.25vw,11px)/1 ui-monospace,Menlo,Consolas,monospace;color:var(--pop);background:var(--paper);width:max-content;padding:12px;border-radius:16px;text-align:left}
-#board .ln{background:var(--paper);border-radius:14px;padding:8px 14px;margin:0 auto 8px;width:max-content;max-width:100%}#board .ln+.ln{font-size:.82em}#board .ln b{color:var(--pop)}#board .ln span{animation:pop .4s both;display:inline-block}
-#board svg{width:min(300px,70vw,calc(100vh - 400px));min-width:150px;display:block;background:var(--paper);border-radius:24px;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round}#board svg text{fill:var(--ink);stroke:none;font:500 11px Rubik,sans-serif;text-anchor:middle}
-#board .arm{stroke:var(--pop);stroke-width:4;transition:transform 1.6s cubic-bezier(.5,0,.3,1);transform-origin:0 0}#board .arm circle{fill:var(--pop)}
+#film{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 math{font-size:1.15em}.fm{background:var(--paper);border-radius:16px;padding:14px 18px;width:max-content;max-width:100%}
 #fm{overflow-x:auto;text-align:center;font-size:clamp(17px,4.8vw,24px);margin:0 0 12px}#fx{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow-y:auto;background:var(--field);color:var(--keyt);border:2px solid var(--line);border-radius:14px;padding:12px;margin:0;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
 .tale #depth{visibility:hidden}.guide #tour{top:76px;bottom:auto}.guide #tour p{min-height:3em}.guide #dock button,.guide #word{opacity:.38}.guide .hot{opacity:1!important;animation:hot 1.3s infinite alternate}@keyframes hot{to{box-shadow:0 0 0 3px var(--pop),0 0 22px var(--pop)}}
-@media(min-width:1000px) and (min-height:461px){#board:has(.ln){left:24px;transform:none;text-align:left;width:auto}#board .ln{margin-left:0}#board:has(.fm){top:12px}#board .fm{padding:8px 18px}}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:92px;transform:translateX(-50%);background:var(--paper);padding:11px 18px;border-radius:14px;box-shadow:0 4px 0 var(--edge);max-width:calc(100% - 32px);text-align:center}
 dialog{border:0;border-radius:24px;background:var(--paper);color:var(--ink);padding:20px;width:min(600px,calc(100% - 24px));box-shadow:0 8px 0 var(--edge)}
@@ -92,19 +86,26 @@ a{color:inherit}
 @media(max-height:460px){#dock{padding:8px;gap:6px}#word,#dive,#go{height:44px;font-size:20px}.tools{grid-template-columns:repeat(13,1fr)}.tools .lb,.tools .ic,.tools #home{grid-column:span 1;height:44px;font-size:11px;padding:2px 0}#surprise span::after{font-size:11px}#julia span{font-size:0}#julia span::after{content:"Lens";font-size:11px}.tools .lb svg{width:17px;height:17px}
 #tour,.guide #tour{left:auto;right:12px;top:10px;bottom:12px;transform:none;width:min(46%,420px);overflow-y:auto;display:flex;flex-direction:column;padding:12px 16px}#tour p{font-size:16px;min-height:0!important;flex:1}#tour h2{font-size:21px}
 body:has(#tour:not([hidden])) #depth{visibility:hidden}#lens{top:70px}
-body:has(#tour:not([hidden])) #board,body:has(#tour:not([hidden])) #lens.big{left:27%;top:72px;width:50%}#lens.big{width:min(230px,48%)!important}#board svg{width:min(230px,calc(100vh - 100px))}#board pre{font-size:min(1.4vw,8px)}#board{font-size:15px}
 .guide #dock{left:12px;transform:none;width:calc(100% - min(46%,420px) - 36px)}.guide .tools{grid-template-columns:repeat(7,1fr);gap:4px}.guide .tools .lb,.guide .tools .ic,.guide .tools #home{height:38px;font-size:10px}.guide #word,.guide #dive{height:38px}.guide #lens{right:calc(min(46%,420px) + 26px);width:88px}.guide #lens canvas{width:88px;height:88px}
 #tune{left:12px;transform:none;max-height:calc(100% - 20px);overflow-y:auto;gap:4px;padding:10px 16px;z-index:2}}
 @media(max-height:620px) and (min-height:461px) and (max-width:760px){.guide .tools .lb,.guide .tools #home{height:42px;font-size:11px;padding:3px 0;gap:0}.guide .tools .ic{height:34px}.guide .tools .lb svg{width:17px;height:17px}.guide #surprise span::after{font-size:11px}.guide #word,.guide #dive{height:42px}.guide #dock{gap:6px;padding:8px}.guide #tour{padding:10px 14px 9px;top:70px}.guide #tour p{font-size:15px;min-height:3.9em}.guide #tour button{height:40px}.guide #lens{width:84px}.guide #lens canvas{width:84px;height:84px}}
-@media(prefers-reduced-motion:reduce){.hot,#board *{animation:none!important;transition:none!important}.hot{box-shadow:0 0 0 3px var(--pop)}}
+/* the history half plays like a video: captions on a soft shade, controls underneath */
+.tale:not(.guide) #tour{left:0;right:0;bottom:0;transform:none;width:auto;border-radius:0;box-shadow:none;padding:46px max(20px,calc(50% - 380px)) 14px;background:linear-gradient(transparent,#03050cd9 34%,#03050cfa 72%);color:#f4f8ff;pointer-events:none}
+.tale:not(.guide) #tour>*{pointer-events:auto}.tale:not(.guide) #tour h2{font-size:15px;opacity:.72;text-align:center;margin:0 0 4px}
+.tale:not(.guide) #tour p{font-size:clamp(18px,2.1vw,23px);font-weight:500;line-height:1.36;text-align:center;max-width:none;min-height:4.1em;display:grid;place-content:center;text-wrap:balance}
+.tale:not(.guide) #tour #dots{order:9;margin:10px 0 0}.tale:not(.guide) #tour{display:flex;flex-direction:column}.tale:not(.guide) #tour .row{margin-top:6px}
+.tale:not(.guide) #tour button{background:#22273a;color:#f4f8ff;border-color:transparent;height:44px;min-height:44px}.tale:not(.guide) #tour #hold{background:var(--pop);color:#07101c}#dots i{background:color-mix(in srgb,currentColor 24%,transparent)}.tale:not(.guide) #tour #dots b{background:var(--pop)}
+@media(max-width:560px){.tale:not(.guide) #tour p{font-size:18px;min-height:5.5em}.tale:not(.guide) #tour{padding:36px 16px 12px}}@media(max-width:360px){.tale:not(.guide) #tour p{font-size:16px}}
+@media(max-height:460px){.tale:not(.guide) #tour{left:auto;top:0;width:min(42%,400px);padding:16px 18px 10px 30px;background:linear-gradient(90deg,transparent,#03050ccc 14%,#03050cf2)}.tale:not(.guide) #tour p{font-size:17px;flex:1}}
+@media(prefers-reduced-motion:reduce){.hot{animation:none!important;transition:none!important}.hot{box-shadow:0 0 0 3px var(--pop)}}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Fractal view. Drag to move, scroll or pinch to zoom, plus and minus keys to zoom."></canvas>
+<canvas id="film" aria-hidden="true"></canvas>
 <header><div id="left"><h1>Wordbrot</h1><button id="snd" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.200 6.300a8 8 0 0 1 0 11.400"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button></div><div id="depth"><span id="mag">1×</span><span id="fact"></span></div></header>
 <div id="lens" hidden><canvas id="jul" width="132" height="132"></canvas><span>Julia set here</span></div>
 <i id="pin" hidden></i>
-<div id="board" aria-hidden="true"></div>
 <div id="toast" role="status" hidden></div>
 <div id="dock">
   <div class="row"><form id="f"><input id="word" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your word" placeholder="Type a word"></form><button id="go" type="submit" form="f">Go</button>
@@ -141,6 +142,7 @@ body:has(#tour:not([hidden])) #board,body:has(#tour:not([hidden])) #lens.big{lef
 <script src="voice.js"></script>
 <script src="fractal.js"></script>
 <script src="space.js"></script>
+<script src="film.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

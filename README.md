@@ -4,7 +4,7 @@
 
 Turns any word, emoji or drawing into a Mandelbrot fractal you can zoom into, with calm music generated live in the browser.
 
-Type a word and press **Go**. A spoken story starts by itself: a little history, how your word forms, and what every button does. **Skip story** leaves it, and **Story** plays it again.
+Type a word and press **Go**. A narrated, animated story starts by itself. It flies into the edge of your word until a tiny Mandelbrot set appears, goes back a hundred years to explain what that is, shows how your word is built from it, and then what every button does. **Skip story** leaves it, and **Story** plays it again.
 
 ## Run it yourself
 
@@ -22,6 +22,8 @@ The Mandelbrot set asks whether `z → z² + k` stays small, with `k` being the 
 
 Every view is recalculated from that formula. Deep views follow a high-precision reference orbit (perturbation theory), down to a zoom of about 10^280.
 
+While you move, the page flies through finished sharp pictures and prepares the next one in the background, so zooming never has to wait for a full redraw.
+
 Each word really is one formula: `z → z² + f(c)`. The **Formula** button shows it and copies the whole of `f` as one line of Python that draws the same word.
 
 ## Look
@@ -32,7 +34,7 @@ Dark by default, with five dark palettes and five bright ones under **Tune**, wh
 
 Browsers only allow sound after a tap or key press, so the music starts on your first one. On iPhones that support it, sound also plays with the silent switch on. The speaker button turns the music and the voice off, and that is remembered. The story then runs with captions only.
 
-The narrator is an AI voice (Google Gemini text-to-speech, voice "Sulafat"), recorded in advance. The page never contacts Google for speech. To change the script, edit `story.js` and record it again with `tools/voice.py`, which explains itself at the top.
+The narrator is an AI voice, a mix of two male voices from the open [Kokoro](https://github.com/hexgrad/kokoro) model, recorded in advance. No speech service is contacted while you use the page. To change the script, edit `story.js` and record it again with `tools/voice.py`, which explains itself at the top.
 
 ## Files
 
@@ -41,6 +43,7 @@ The narrator is an AI voice (Google Gemini text-to-speech, voice "Sulafat"), rec
 | `index.html` | Page, styles and controls |
 | `fractal.js` | Outline tracing, the function `f`, high-precision arithmetic and dive targets |
 | `app.js` | Three.js renderer and shaders, zooming, the story's scenes and controls |
+| `film.js` | The story's animated drawings, labels and diagrams |
 | `space.js` | Nebula, stars, light streaks and colour waves, animated over the stored fractal |
 | `music.js` | Generative music with Web Audio |
 | `story.js` | What the narrator says, chapter by chapter |

@@ -64,7 +64,9 @@ vec4 shade(vec2 uv){
     vec2 c=uC+uv*uScale,k,dk;field(c,k,dk);
     if(uMorph<1.){vec2 m=(c-uFit.xy)*uFit.z-vec2(.55,0);float w=uMorph*uMorph*uMorph;k=mix(m,k,w);dk=mix(vec2(uFit.z,0),dk,w);}
     dk*=uScale;if(!(dot(k,k)<1e12))k=vec2(1e6,0);
-    for(n=0;n<uMax;n++){D=2.*mul(z,D)+dk;z=mul(z,z)+k;r=dot(z,z);mz=min(mz,r);if(r>uBail){esc=true;break;}}
+    float a=k.x-.25,b=k.y*k.y,h=a*a+b;int top=h*(h+a)<.2499*b||(k.x+1.)*(k.x+1.)+b<.0624?min(uMax,48):uMax;vec2 far=vec2(9);
+    for(n=0;n<top;n++){D=2.*mul(z,D)+dk;z=mul(z,z)+k;r=dot(z,z);mz=min(mz,r);if(r>uBail){esc=true;break;}
+      vec2 g=z-far;if(n>24&&dot(g,g)<1e-11)break;if((n&(n-1))==0)far=z;}
   }else{
     // perturbation: follow a high-precision orbit, track only the scaled difference w*2^e
     vec2 u=uv+uOff,kk=vec2(0),kd=vec2(0);
@@ -85,26 +87,33 @@ vec4 shade(vec2 uv){
   float px=R*log(R)/max(l,1e-30)*uRes.y*.5;                       // distance to the set, in pixels
   float x=max(mu-uMu,0.);vec3 col=ramp(.27*log(1.+x*.55)+.0105*x);
   vec2 nrm=dv(z,D);nrm/=max(length(nrm),1e-20);
-  float li=dot(nrm,vec2(-.6,.8)),near=1./(1.+px/(uRes.y*.07));
+  float li=dot(nrm,vec2(-.6,.8))*smoothstep(.3,3.,px),near=1./(1.+px/(uRes.y*.07));
   col*=1.+near*.3*li;col+=near*.16*max(li,0.);
   float h=px/uRes.y,sp=1.-1./(1.+h*h*500.+h*5.);
   if(uNight>0.){                                                 // dark palettes: colour lives near the edge, open space falls to night
     col=mix(uPal[0],min(col,1.),.07+.8/(1.+h*h*420.+h*9.));
     col=1.-(1.-col)*(1.-uGlow*(.4/(1.+h*70.)+.14/(1.+h*12.)));
   }
-  vec3 rim=uNight>0.?mix(ramp(.27*log(1.+x*.55)+.0105*x+.12),uRim,.2+.55*smoothstep(0.,.9,px)):uRim;
+  vec3 rim=uNight>0.?mix(mix(uPal[2],ramp(.27*log(1.+x*.55)+.0105*x+.12),.25),uRim,.2+.55*smoothstep(0.,.9,px)):uRim;
   return mix(vec4(rim,0),vec4(col,sp),smoothstep(0.,1.1,px));
 }
 void main(){
   vec4 c=vec4(0);for(int j=0;j<uAA;j++)for(int i=0;i<uAA;i++){vec2 q=gl_FragCoord.xy+(vec2(i,j)+.5)/float(uAA)-.5,uv=(2.*q-uRes)/uRes.y;
     vec4 s=vec4(uPal[0],1);if(uFrac<1.&&uField>0.)s=mix(s,terrain(uv),uField);if(uFrac>0.)s=mix(s,shade(uv),uFrac);c+=vec4(s.rgb*s.rgb,s.a);}
   c/=float(uAA*uAA);o=vec4(sqrt(c.rgb),c.a);}`;
-const U = {}; let scene, copyScene, dotScene, nebScene, compScene, cam, low, hi, neb, shown, dots, traceDots;
+const U = {}; let scene, dotScene, nebScene, compScene, cam, low, neb, dots, traceDots;
 const X = {}; for (const k of ['uTime', 'uZoom', 'uVel', 'uBeat', 'uAmt', 'uNight', 'uDpr', 'uRes', 'uPan', 'uPal', 'uGlow', 'uPop', 't', 'uNeb']) X[k] = { value: 0 };
 const V2 = `uniform vec2 uC,uRes;uniform float uScale,uT,uSize;in vec3 position;out float vT;
 void main(){vec2 p=(position.xy-uC)/uScale;gl_Position=vec4(p.x*uRes.y/uRes.x,p.y,0,1);vT=position.z;gl_PointSize=uSize;}`;
 const F2 = `precision highp float;uniform float uT,uSize;uniform vec3 uA,uB;in float vT;out vec4 o;
 void main(){if(vT>uT)discard;float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;o=vec4(r>.66?uB:uA,1);}`;
+// The picture on screen is put together from finished sharp pictures, each taken at its own zoom, so moving never means redrawing everything.
+const LAYERS = 6, STACK = `precision highp float;uniform sampler2D ${[...Array(LAYERS)].map((_, i) => 'T' + i).join()};uniform vec4 uL[${LAYERS}];uniform vec2 uRes;uniform float uAsp,uR;uniform vec3 uBg;out vec4 o;
+vec4 at(sampler2D t,vec2 p,float m){vec2 q=vec2(p.x/uAsp,p.y)*.5+.5;if(m<1.2)return texture(t,q);vec2 d=.27*m/uRes;return .25*(texture(t,q+d)+texture(t,q-d)+texture(t,q+vec2(d.x,-d.y))+texture(t,q+vec2(-d.x,d.y)));}
+void main(){vec2 uv=(2.*gl_FragCoord.xy-uRes)/uRes.y,p;vec4 c=vec4(uBg,1);float e;
+${[...Array(LAYERS)].map((_, i) => `if(uL[${i}].w>0.){p=uv*uL[${i}].z+uL[${i}].xy;e=min(uAsp-abs(p.x),1.-abs(p.y));if(e>${i ? '0.' : '-9.'})c=mix(c,at(T${i},p,uL[${i}].z),uL[${i}].w*${i ? 'smoothstep(0.,.06/max(uL[' + i + '].z,.2)+(uL[' + i + '].z>.985?-.06:0.),e)' : '1.'});}`).join('\n')}
+if(uR<1.)c=mix(vec4(uBg,1),c,clamp(uR*1.7-.7*c.a,0.,1.));o=c;}`;
+let comp, stackScene; const Y = { uL: { value: [] }, uRes: { value: [1, 1] }, uAsp: { value: 1 }, uR: { value: 1 }, uBg: { value: [0, 0, 0] } }; for (let i = 0; i < LAYERS; i++) Y['T' + i] = { value: null };
 function initGL() {
   for (const k of ['uCells', 'uNear', 'uOrb', 'uRes', 'uC', 'uOrg', 'uOff', 'uScale', 'uG', 'uOut', 'uMorph', 'uMu', 'uN', 'uDeep', 'uMax', 'uLen', 'uE0', 'uAA', 'uH', 'uPal', 'uInk', 'uRim', 'uGlow', 'uTer', 'uNight', 'uFit', 'uField', 'uFrac', 'uBail']) U[k] = { value: null };
   Object.assign(U.uOff, { value: [0, 0] }); U.uH.value = new Float32Array(50); U.uLen.value = 1; U.uE0.value = 0; U.uBail.value = 1e8; U.uField.value = 0; U.uFrac.value = 1; U.uAA.value = 1;
@@ -112,13 +121,13 @@ function initGL() {
   const raw = (vertexShader, fragmentShader, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const full = m => { const o = new THREE.Mesh(tri, m), q = new THREE.Scene(); o.frustumCulled = false; q.add(o); return q; };
   cam = new THREE.Camera(); low = new THREE.WebGLRenderTarget(64, 64, { depthBuffer: false });
-  hi = low.clone(); neb = low.clone(); X.uNeb.value = neb.texture; X.uRes.value = [1, 1]; X.uPan.value = [0, 0]; nebScene = full(raw(VS, NEBULA, X)); compScene = full(raw(VS, COMPOSITE, X));
-  scene = full(raw(VS, FS, U)); copyScene = full(raw(VS, 'precision highp float;uniform sampler2D t;uniform vec2 r;out vec4 o;void main(){o=texture(t,gl_FragCoord.xy/r);}', { t: { value: low.texture }, r: { value: [1, 1] } }));
-  dotScene = new THREE.Scene(); const mk = () => { const o = new THREE.Points(new THREE.BufferGeometry(), raw(V2, F2, { uC: U.uC, uScale: U.uScale, uRes: { value: [1, 1] }, uT: { value: 0 }, uSize: { value: 1 }, uA: { value: [1, 1, 1] }, uB: { value: [0, 0, 0] } })); o.frustumCulled = false; dotScene.add(o); return o; };
+  comp = low.clone(); neb = low.clone(); stackScene = full(raw(VS, STACK, Y)); X.uNeb.value = neb.texture; X.uRes.value = [1, 1]; X.uPan.value = [0, 0]; nebScene = full(raw(VS, NEBULA, X)); compScene = full(raw(VS, COMPOSITE, X));
+  scene = full(raw(VS, FS, U));
+  dotScene = new THREE.Scene(); const mk = () => { const o = new THREE.Points(new THREE.BufferGeometry(), raw(V2, F2, { uC: { value: [0, 0] }, uScale: { value: 1 }, uRes: { value: [1, 1] }, uT: { value: 0 }, uSize: { value: 1 }, uA: { value: [1, 1, 1] }, uB: { value: [0, 0, 0] } })); o.frustumCulled = false; dotScene.add(o); return o; };
   traceDots = mk(); dots = [mk(), mk()];                                     // outline, zeros, poles
 }
 function upload(name, w, data, rg) {
-  U[name].value?.dispose(); const t = new THREE.DataTexture(data, w, data.length / (rg ? 2 : 4) / w, rg ? THREE.RGFormat : THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; U[name].value = t;
+  if (name !== 'uOrb') U[name].value?.dispose(); const t = new THREE.DataTexture(data, w, data.length / (rg ? 2 : 4) / w, rg ? THREE.RGFormat : THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; U[name].value = t;
 }
 const SET = (k, v) => { U[k].value = v; }, SETV = (k, ...v) => { U[k].value = v; };
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -166,17 +175,21 @@ function shapeMask(name) {
 }
 function grab(x, c, U) { const d = x.getImageData(0, 0, c.width, c.height).data, a = new Float32Array(c.width * c.height); for (let i = 0; i < a.length; i++) a[i] = d[4 * i + 3] / 255; return { a, w: c.width, h: c.height, U }; }
 
+let shapes = 0;
 function build(mask, fly = true) {
   const s = .055 + .13 * (+$('bloom').value / 100) ** 1.3, T = buildShape(mask, s);
   if (!T) { toast('That one has nothing to outline. Try something chunkier.'); return false; }
-  S = T; maskNow = mask; anchor = dive = null; setDive(false); if (gl) shapeToGPU();
+  S = T; S.id = ++shapes; maskNow = mask; anchor = dive = null; setDive(false); if (gl) shapeToGPU();
   setHome(); goHome(false); morph = 1; morphing = 0; Object.assign(V, DONE); forming = fly && !still ? 1e-6 : 0; if (tour < 0) Music.go(forming ? 'form' : 'home', forming ? 1 : 0); return true;
 }
-function setHome() {                                // frame the word in whatever space the panels leave free
-  const [x0, y0, x1, y1] = S.box, W = innerWidth, H = innerHeight, side = H <= 460 && !$('tour').hidden, both = !side && !$('tour').hidden && !$('dock').hidden, top = side ? 76 : both ? $('tour').getBoundingClientRect().bottom + 10 : 86;
-  const right = side ? $('tour').offsetWidth + 16 : 0, dock = side ? ($('dock').hidden ? 12 : $('dock').offsetHeight + 20) : ($('dock').offsetHeight || $('tour').offsetHeight || 150) + 16;
-  const m = S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / Math.max(.16, (H - dock - top) / H) * 1.06, ((x1 - x0) / 2 + m) / ((W - right) / H) * 1.05);
-  home = { x: (x0 + x1) / 2 + sc * right / H, y: (y0 + y1) / 2 - sc * (dock - top) / H, s: sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k: 1.15 / Math.max((y1 - y0) / 2, (x1 - x0) / 4), right, lift: (dock - top) / H };
+function setHome() {                                // frame the word, or the original set, in whatever space the panels and the film leave free
+  const q = tour >= 0 ? SCENES[STORY[tour].id] : {}, mx = (S.box[0] + S.box[2]) / 2, my = (S.box[1] + S.box[3]) / 2, k = 1.15 / Math.max((S.box[3] - S.box[1]) / 2, (S.box[2] - S.box[0]) / 4), [x0, y0, x1, y1] = q.classic ? [mx - 1.55 / k, my - 1.2 / k, mx + 1.1 / k, my + 1.2 / k] : S.box;
+  const W = innerWidth, H = innerHeight, side = H <= 460 && !$('tour').hidden, both = !side && !$('tour').hidden && !$('dock').hidden, top = side ? 66 : both ? $('tour').getBoundingClientRect().bottom + 10 : 86;
+  let right = side ? $('tour').offsetWidth + 16 : 0, dock = side ? ($('dock').hidden ? 12 : $('dock').offsetHeight + 20) : ($('dock').hidden ? $('tour').offsetHeight || 150 : $('dock').offsetHeight || 150) + 16, w = W - right, h = H - dock - top;
+  let box = [12, top, w - 12, H - dock], room = box;
+  if (q.room) { if (w > 1.25 * h && !q.under) { const n = w * q.room; room = [w - n, top, w - 12, H - dock]; right += n; } else { const n = h * q.room; room = [12, H - dock - n, w - 12, H - dock]; dock += n; } }
+  const m = q.classic ? 0 : S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / Math.max(.12, (H - dock - top) / H) * 1.06, ((x1 - x0) / 2 + m) / ((W - right) / H) * 1.05), hx = (x0 + x1) / 2, hy = (y0 + y1) / 2;
+  home = { x: hx + sc * right / H, y: hy - sc * (dock - top) / H, s: sc, mx, my, hx, hy, k, right, lift: (dock - top) / H, box, room }; trip = null;
 }
 let flyHome = 0;
 function goHome(smooth) { setDive(false); if (smooth && !still && scale < home.s * .9) flyHome = 1; else { cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty(); }
@@ -214,7 +227,7 @@ let mode = 'wide', muNow = 0;
 function prepare(rest) {
   const x = toNum(cx), y = toNum(cy); let md = 1e9; for (let i = 0; i < S.n; i++) { const a = S.X[i] - x, b = S.Y[i] - y, r = a * a + b * b; if (r < md) md = r; }
   md = Math.sqrt(md);
-  SET('uField', V.field); SET('uFrac', V.frac); SET('uBail', V.iter < 300 ? 16 : 1e8);
+  SET('uField', V.field); SET('uFrac', V.field > 0 ? V.frac : 1); SET('uBail', V.iter < 300 ? 16 : 1e8);
   const deep = scale * corner() * 1.05 < .3 * md && morph >= 1 && V.iter >= 300;
   SET('uMorph', morph); SETV('uFit', home.mx, home.my, home.k);
   if (!deep) {
@@ -228,22 +241,87 @@ function prepare(rest) {
   for (let j = 1; j <= 24; j++) { H[2 * j] = T.hr[j] * f; H[2 * j + 1] = T.hi[j] * f; f *= scale; }
   SET('uDeep', 1); SET('uH', H); SET('uE0', e0); SET('uMax', A.max); SET('uLen', A.len);
   SETV('uOff', toNum(cx - A.ax) / scale, toNum(cy - A.ay) / scale);
-  const goal = 3.12 + Math.max(0, A.mu - 12) * .85; muNow = rest || still ? goal : muNow + (goal - muNow) * .06; SET('uMu', muNow);
+  const goal = 3.12 + Math.max(0, A.mu - 12) * .85; muNow = rest || still ? goal : muNow + (goal - muNow) * .3; SET('uMu', muNow);
 }
 
-// ---------- drawing: quick soft frames while moving, sharp tiles when still ----------
-let need1 = true, q = .5, tiles = null, moved = 0, tileMs = 12;
-const dirty = () => { need1 = true; tiles = null; };
+// ---------- drawing: finished sharp pictures ("keys") that the view flies through ----------
+// A new key is worked out in small tiles while the last ones stay on screen, aimed at where the camera will be when it is ready.
+// Only when nothing sharp covers the view (a fast zoom out), or the shape itself is changing, is a quick softer frame drawn underneath.
+let need1 = true, q = .6, rate = 60, keys = [], pool = [], job = null, base = null, sceneKey = '', changedAt = -1e9, run = 0, lastView = null, movedAt = 0, vz = 0, vx = 0, vy = 0, recomp = true, drawnMs = 16;
+const dirty = () => { need1 = true; };
 const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+const lookNow = () => [S.id, V.field, V.field > 0 ? V.frac : 1, V.iter, morph, pal].join();
+const MP = () => cv.width * cv.height / 1e6;
+const gap = (k, x = cx, y = cy) => [toNum(x - k.x) / k.s, toNum(y - k.y) / k.s];
+const exact = k => k.x === cx && k.y === cy && k.s === scale && k.q >= 1;
+const sharp = () => keys.some(k => k.key === lookNow() && Math.abs(Math.log(k.s / scale)) < .3);
+function covers(k, blur) { const r = scale / k.s, [x, y] = gap(k), a = cv.width / cv.height; return r > 1 / blur && Math.abs(x) + r * a <= a * 1.003 && Math.abs(y) + r <= 1.003; }
 function drawDots() {
-  if (mode !== 'wide' || V.trace + V.zero + V.pole <= 0) return; const px = S.s / scale * cv.height / 2, dpr = cv.width / innerWidth;
-  [[traceDots, V.trace, 6 * dpr * V.line], [dots[0], V.zero, Math.min(60, px * .5)], [dots[1], V.pole, Math.min(60, px * .5)]].forEach(([o, t, z]) => { const u = o.material.uniforms; o.visible = t > 0 && z > .5; u.uT.value = t >= 1 ? 2 : t; u.uSize.value = z; u.uRes.value = [cv.width, cv.height]; }); rd.render(dotScene, cam);
+  if (scale < 1e-5 || V.trace + V.zero + V.pole <= 0) return; const px = S.s / scale * cv.height / 2, dpr = cv.width / innerWidth;
+  [[traceDots, V.trace, 6 * dpr * V.line], [dots[0], V.zero, Math.min(60, px * .5)], [dots[1], V.pole, Math.min(60, px * .5)]].forEach(([o, t, z]) => { const u = o.material.uniforms; o.visible = t > 0 && z > .5; u.uC.value = [toNum(cx), toNum(cy)]; u.uScale.value = scale; u.uT.value = t >= 1 ? 2 : t; u.uSize.value = z; u.uRes.value = [cv.width, cv.height]; }); rd.render(dotScene, cam);
 }
-function frameFast() {
-  const w = Math.max(64, Math.round(cv.width * q)), h = Math.max(64, Math.round(cv.height * q)), t = performance.now();
+function quick(ms) {                                // the softer frame, as sharp as this device can manage in time
+  const w = Math.max(64, Math.round(cv.width * q)), h = Math.max(64, Math.round(cv.height * q)), t = performance.now(); prepare(false);
   if (low.width !== w || low.height !== h) low.setSize(w, h);
-  SETV('uRes', w, h); SET('uAA', 1); rd.setRenderTarget(low); rd.render(scene, cam); sync(); rd.setRenderTarget(null); shown = low;
-  const ms = performance.now() - t, k = Math.sqrt(Math.max(6, 15 - spaceMs) / Math.max(ms, 1)); q = Math.min(1, Math.max(.14, q * (k < .85 || k > 1.25 ? Math.min(1.15, Math.max(.6, k)) : 1)));
+  SETV('uRes', w, h); SET('uAA', 1); rd.setRenderTarget(low); rd.render(scene, cam); sync(); rd.setRenderTarget(null); base = { rt: low, x: cx, y: cy, s: scale, key: sceneKey, q };
+  const k = Math.sqrt(ms / Math.max(performance.now() - t, 1)); q = Math.min(1, Math.max(.3, q * (k < .9 || k > 1.15 ? Math.min(1.25, Math.max(.6, k)) : 1)));
+}
+const freeOrbits = new Set();
+function newJob(x, y, s, sz, rest) {
+  const at = [cx, cy, scale]; [cx, cy, scale] = [x, y, s]; prepare(rest); const u = {}; for (const k in U) u[k] = U[k].value; [cx, cy, scale] = at;
+  freeOrbits.add(u.uOrb); for (const o of freeOrbits) if (o !== u.uOrb && !keys.some(k => k.u.uOrb === o)) { o.dispose(); freeOrbits.delete(o); }
+  const w = Math.round(cv.width * sz), h = Math.round(cv.height * sz), rt = pool.pop() || new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); rt.scissorTest = false; if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+  startJob({ rt, x, y, s, key: sceneKey, u, q: sz, w, h, born: 0, aa: 1 }, 1);
+}
+function startJob(k, aa) {
+  const n = Math.max(48, Math.min(512, Math.round(Math.sqrt(5e6 / Math.max(rate, 4)) / aa / 16) * 16)), L = []; for (let y = 0; y < k.h; y += n) for (let x = 0; x < k.w; x += n) L.push([x, y, Math.hypot(x + n / 2 - k.w / 2, y + n / 2 - k.h / 2)]);
+  job = { k, aa, n, L: L.sort((a, b) => a[2] - b[2]), i: 0, t0: performance.now() };
+}
+function work(ms) {
+  const t = performance.now(), { k, aa, n, L } = job, was = {}; for (const c in U) { was[c] = U[c].value; U[c].value = k.u[c]; } SETV('uRes', k.w, k.h); SET('uAA', aa); k.rt.scissorTest = true; let px = 0;
+  do { const [x, y] = L[job.i++]; k.rt.scissor.set(x, y, n, n); rd.setRenderTarget(k.rt); rd.render(scene, cam); sync(); px += Math.min(n, k.w - x) * Math.min(n, k.h - y) * aa * aa; } while (job.i < L.length && performance.now() - t < ms);
+  for (const c in U) U[c].value = was[c]; rd.setRenderTarget(null); rate += ((performance.now() - t) / px * 1e6 - rate) * .25;
+  if (job.i < L.length) { if (aa > 1) recomp = true; return; }
+  if (aa === 1) { k.born = performance.now(); keys.push(k); while (keys.length > 8) { const d = keys.slice(0, -1).reduce((a, c) => Math.abs(Math.log(c.s / scale)) > Math.abs(Math.log(a.s / scale)) ? c : a); keys.splice(keys.indexOf(d), 1); pool.push(d.rt); } }
+  k.aa = aa; job = null; recomp = true;
+}
+function clearKeys() { for (const k of keys) pool.push(k.rt); if (job?.aa === 1) pool.push(job.k.rt); while (pool.length > 5) pool.pop().dispose(); keys = []; job = null; }
+function plan(t) {                                  // what to work on next
+  const rest = t - movedAt > 70, top = keys.at(-1);
+  if (rest) {
+    const e = keys.find(exact); if (e) { const aa = devicePixelRatio > 1.4 ? 2 : 3; if (e.aa < aa && t - movedAt > 250) startJob(e, aa); return; }
+    return newJob(cx, cy, scale, MP() * rate > 500 && !keys.some(k => covers(k, 1.6)) ? .5 : 1, true);
+  }
+  // moving: aim ahead of the camera by the time one key takes
+  const size = Math.min(1, Math.sqrt(2.6 / MP()), Math.max(.5, Math.sqrt(420 / Math.max(1, MP() * rate * 1.6)))), T = Math.min(1.2, MP() * size * size * rate / 1000 * Math.max(1.5, drawnMs / 10) + .05);
+  let s = scale * Math.exp(Math.max(-1.5, Math.min(1.4, vz * T))); s *= vz < -.05 ? .72 : vz > .05 ? 1.3 : 1; s = Math.max(LIMIT, Math.min(home.s * 1.7, s));
+  const f = Math.abs(vz) > .05 ? (s / scale - 1) / vz : T, lim = a => Math.max(-1.2, Math.min(1.2, a)), x = cx + toFix(lim(vx * f) * scale), y = cy + toFix(lim(vy * f) * scale);
+  if (top) { const [a, b] = gap(top, x, y), z = Math.log(s / top.s); if (Math.abs(z) < .26 && Math.hypot(a, b) < .22) return; }
+  newJob(x, y, s, size, false);
+}
+function compose(t) {
+  const L = keys.filter(k => k.key === sceneKey && scale / k.s > .02); if (base && base.key === sceneKey) L.push(base); L.sort((a, b) => (a === base ? -1 : b === base ? 1 : 0) || b.s - a.s);
+  const now = base && base.key === sceneKey && base.s === scale && base.x === cx && base.y === cy; let fading = false;
+  const use = L.filter(k => k === base || !now || k.s / scale < 1.3 / base.q); while (use.length > LAYERS) use.at(-1).s / scale < .35 ? use.pop() : use.splice(1, 1); if (!use.length && V.frac > 0) return false;
+  Y.uL.value = []; for (let i = 0; i < LAYERS; i++) { const k = use[i]; if (!k) { Y.uL.value.push(0, 0, 0, 0); Y['T' + i].value = low.texture; continue; } const a = i && !still ? Math.min(1, (performance.now() - k.born) / 220) : 1; if (a < 1) fading = true; Y.uL.value.push(...gap(k), scale / k.s, a); Y['T' + i].value = k.rt.texture; }
+  if (comp.width !== cv.width || comp.height !== cv.height) comp.setSize(cv.width, cv.height);
+  Y.uRes.value = [cv.width, cv.height]; Y.uAsp.value = cv.width / cv.height; Y.uR.value = V.field > 0 ? 1 : V.frac; Y.uBg.value = rgb(PALS[pal].c[0]); rd.setRenderTarget(comp); rd.render(stackScene, cam); rd.setRenderTarget(null); recomp = fading; return true;
+}
+function picture(t, dt) {                           // one frame of all that; true when the screen has to be drawn again
+  const key = lookNow(), hidden = V.frac <= 0 && V.field <= 0; let changed = false;
+  if (key !== sceneKey) { run = t - changedAt < 120 ? run + 1 : 0; changedAt = t; sceneKey = key; clearKeys(); changed = true; }
+  const v = lastView, mv = !v || v.x !== cx || v.y !== cy || v.s !== scale;
+  if (mv) { if (v && dt > 0) { const g = 1 - Math.exp(-dt * 12), c = (a, b) => a + (Math.max(-40, Math.min(40, b)) - a) * g; vz = c(vz, Math.log(scale / v.s) / dt); vx = c(vx, toNum(cx - v.x) / scale / dt); vy = c(vy, toNum(cy - v.y) / scale / dt); } lastView = { x: cx, y: cy, s: scale }; movedAt = t; }
+  else if (t - movedAt > 60) vz = vx = vy = 0;
+  drawnMs += (dt * 1000 - drawnMs) * .1;
+  const fluid = run > 0 && t - changedAt < 120, patient = t - changedAt < 260 && !fluid; let soft = false;
+  if (!hidden) {
+    if (fluid) { if (changed || mv) { quick(26); soft = true; } }
+    else if (!keys.some(k => covers(k, 2.6)) && !patient && !(base && base.key === key && base.x === cx && base.y === cy && base.s === scale)) { quick(mv ? 12 : 24); soft = true; }
+  }
+  if (!fluid) { if (job?.aa > 1 && mv) job = null; if (job && !mv && t - movedAt > 70 && job.aa === 1 && !exact(job.k) && job.k.q >= 1) { pool.push(job.k.rt); job = null; } if (!job) plan(t); if (job) work(hidden ? 16 : t - movedAt > 70 ? 24 : soft ? 6 : 10); }
+  if (need1 || mv || changed || soft || recomp || !comp.ok) { need1 = false; comp.ok = compose(t) || comp.ok; return true; }
+  return false;
 }
 // ---------- deep space over the stored fractal ----------
 let clock = 40, spaceMs = 4, drawn = 0, frames = 0, vel = 0, beat = 0, panX = 0, panY = 0, was = null;
@@ -260,28 +338,20 @@ function present() {
     const w = Math.max(48, Math.round(W / H * 150)), h = 150; if (neb.width !== w || neb.height !== h) neb.setSize(w, h);
     X.uRes.value = [w, h]; X.uTime.value = clock; X.t.value = null; rd.setRenderTarget(neb); rd.render(nebScene, cam); rd.setRenderTarget(null);
   }
-  X.t.value = shown.texture; X.uRes.value = [W, H]; X.uTime.value = clock; X.uVel.value = vel; X.uBeat.value = beat; X.uAmt.value = space(); X.uDpr.value = W / innerWidth; X.uPan.value = [panX, panY];
+  X.t.value = comp.texture; X.uRes.value = [W, H]; X.uTime.value = clock; X.uVel.value = vel; X.uBeat.value = beat; X.uAmt.value = space(); X.uDpr.value = W / innerWidth; X.uPan.value = [panX, panY];
   rd.render(compScene, cam); drawDots(); drawn = t; if (time) { sync(); spaceMs = performance.now() - t; }
 }
-function startTiles() { prepare(true); tiles = []; const n = 96; for (const aa of [1, devicePixelRatio > 1.4 ? 2 : 3]) { const L = []; for (let y = 0; y < cv.height; y += n) for (let x = 0; x < cv.width; x += n) L.push([x, y, n, aa, Math.hypot(x + n / 2 - cv.width / 2, y + n / 2 - cv.height / 2)]); tiles.push(...L.sort((a, b) => a[4] - b[4])); } tiles.i = 0;
-  if (hi.width !== cv.width || hi.height !== cv.height) hi.setSize(cv.width, cv.height);
-  hi.scissorTest = false; copyScene.children[0].material.uniforms.t.value = low.texture; copyScene.children[0].material.uniforms.r.value = [cv.width, cv.height]; rd.setRenderTarget(hi); rd.render(copyScene, cam); rd.setRenderTarget(null); hi.scissorTest = true; shown = hi; }
-function frameTiles() {
-  const t = performance.now(), room = Math.max(8, 14 - spaceMs / 2); SETV('uRes', cv.width, cv.height);
-  while (tiles.i < tiles.length && performance.now() - t < room) { const [x, y, n, aa] = tiles[tiles.i++]; hi.scissor.set(x, y, n, n); rd.setRenderTarget(hi); SET('uAA', aa); rd.render(scene, cam); sync(); }
-  rd.setRenderTarget(null);
-}
-
 // ---------- the loop ----------
-let last = 0, pivot = null, hud = '';
+let slow = 0, last = 0, pivot = null, hud = '';
 const LIMIT = 1e-280;
 function zoomAt(k, px, py) {                       // keep the point under (px,py) fixed
   const s = Math.min(home.s * 1.6, Math.max(LIMIT, scale * k)), d = scale - s, u = (2 * px - innerWidth) / innerHeight, v = (innerHeight - 2 * py) / innerHeight;
-  cx += toFix(u * d); cy += toFix(v * d); scale = s; clampView(); need1 = true; tiles = null;
+  cx += toFix(u * d); cy += toFix(v * d); scale = s; clampView(); need1 = true;
 }
 // Which way, and how far (in view units), is the fractal's edge from a screen point? Null when it never escapes.
+const near = (u, v) => mode === 'deep' && anchor && anchor.S === S && Math.hypot(u + toNum(cx - anchor.ax), v + toNum(cy - anchor.ay)) < .45 * anchor.T.dist;
 function toEdge(px, py) {
-  const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, use = mode === 'deep' && anchor && anchor.S === S; let kr = 0, ki = 0, dr, di, O = null;
+  const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, use = near(u, v); let kr = 0, ki = 0, dr, di, O = null;
   if (use) {
     const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; dr = di = 0;
     for (let j = 16; j >= 0; j--) { let t = dr * x - di * y + a; di = dr * y + di * x + b; dr = t; if (j) { t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } else { t = a * x - b * y; b = a * y + b * x; a = t; } }
@@ -297,13 +367,13 @@ function toEdge(px, py) {
   return null;
 }
 let told = 0, lure = null;
-function magnet(px, py) {                          // hand zooming leans gently towards the edge, so there is always something to see
+function magnet(px, py, free = .5) {                          // hand zooming leans gently towards the edge, so there is always something to see
   if (scale > home.s * .5) return; const e = toEdge(px, py);
   if (!e) {                                       // inside the set there is no slope to follow, so lean to a known edge point
     const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale, x = toNum(cx) + u, y = toNum(cy) + v;
     if (scale > 1e-7 && (!lure || lure.S !== S || Math.hypot(lure.x - x, lure.y - y) > S.s * 1.5)) {
       const o = S.outline.reduce((a, c) => Math.hypot(c[0] - x, c[1] - y) < Math.hypot(a[0] - x, a[1] - y) ? c : a); let best = null;
-      for (let i = 0; i < SPOTS.length * 2; i++) { const t = findTarget(S, o[0], o[1], i >> 1, i & 1), d = t && Math.hypot(t.x - x, t.y - y); if (t && (!best || d < best.d)) best = Object.assign(t, { d }); }
+      for (let i = 0; i < MINI * 2; i++) { const t = findTarget(S, o[0], o[1], i >> 1, i & 1), d = t && Math.hypot(t.x - x, t.y - y); if (t && (!best || d < best.d)) best = Object.assign(t, { d }); }
       lure = best;
     }
     if (lure && lure.S === S) {
@@ -313,15 +383,15 @@ function magnet(px, py) {                          // hand zooming leans gently 
     if (performance.now() - told > 9000) { told = performance.now(); toast('You’re inside the set, where it’s solid all the way down. Press Dive to steer back to the edge.', 5000); }
     return;
   }
-  const r = Math.hypot(...e), g = r > .3 ? Math.min(.6, r - .3) / r * .35 : 0; if (g) { cx += toFix(e[0] * g * scale); cy += toFix(e[1] * g * scale); }
+  const r = Math.hypot(...e), g = r > free ? Math.min(.6, r - free) / r * .3 : 0; if (g) { cx += toFix(e[0] * g * scale); cy += toFix(e[1] * g * scale); }
 }
 function clampView() { const [x0, y0, x1, y1] = S.box, x = toNum(cx), y = toNum(cy); if (x < x0 - 1) cx = toFix(x0 - 1); if (x > x1 + 1) cx = toFix(x1 + 1); if (y < y0 - 2) cy = toFix(y0 - 2); if (y > y1 + 2) cy = toFix(y1 + 2); }
 function tick(t) {
   requestAnimationFrame(tick); const dt = Math.min(.06, (t - last) / 1000 || .016); last = t;
   if (!gl || !S || gl.isContextLost()) return;
   if (forming) {                                   // quick version of the tour, played for every new word
-    const p = forming = Math.min(1, forming + dt / 4.2), r = (a, b) => Math.min(1, Math.max(0, (p - a) / (b - a)));
-    V.trace = r(0, .3); V.zero = r(.18, .42); V.pole = r(.26, .5); V.line = 1 - r(.85, 1); V.frac = r(.46, .62); V.iter = 1 + 60 * r(.5, .97) ** 3;
+    let p = Math.min(1, forming + dt / 4.2); if (p > .5 && forming <= .5 && !sharp() && (slow += dt) < 4) p = .5; else if (p > .5) slow = 0; forming = p; const r = (a, b) => Math.min(1, Math.max(0, (p - a) / (b - a)));
+    V.trace = r(0, .3); V.zero = r(.18, .42); V.pole = r(.26, .5); V.line = 1 - r(.85, 1); V.frac = r(.5, .82);
     if (p >= 1) { forming = 0; Object.assign(V, DONE); if (tour < 0) Music.go('home'); } dirty();
   }
   if (tour >= 0) stepTour(dt);
@@ -335,11 +405,9 @@ function tick(t) {
     dive.refine(need() + 30); const ox = toNum(dive.cx - cx) / scale, oy = toNum(dive.cy - cy) / scale, r = Math.hypot(ox, oy), v = +$('speed').value * .55;
     if (r > 1.6 && scale < home.s) scale *= Math.exp(dt * 2.4); else { const g = 1 - Math.exp(-dt * 2.2); if (r > 1e-9) { cx += toFix(ox * scale * g); cy += toFix(oy * scale * g); } if (r < .8) scale *= Math.exp(-v * dt * Math.min(1, 1.2 - r)); }
     want = scale; Music.depth(Math.log10(home.s / scale)); if (scale <= LIMIT) { scale = want = LIMIT; setDive(false); toast('10²⁸⁰. This page stops here; the fractal keeps going.'); } dirty();
-  } else if (Math.abs(Math.log(want / scale)) > .002 && pivot) { const f = (want / scale) ** (1 - Math.exp(-dt * 11)); zoomAt(f, ...pivot); if (f < 1) magnet(...pivot); }
-  let show = need1 || !shown; drift(dt);
-  if (need1) { need1 = false; moved = t; tiles = null; prepare(false); frameFast(); readout(); if (tour < 0) lens(); }
-  else if (!tiles && t - moved > 140) { startTiles(); show = true; }
-  else if (tiles && tiles.i < tiles.length) { frameTiles(); show = true; }
+  } else if (Math.abs(Math.log(want / scale)) > .002 && pivot) { const f = (want / scale) ** (1 - Math.exp(-dt * 11)); zoomAt(f, pivot[0], pivot[1]); if (f < 1) magnet(...pivot); }
+  drift(dt); if (tour >= 0) film(); if (need1) { readout(); if (tour < 0) lens(); }
+  const show = picture(t, dt);
   // at rest, animate at up to 30 frames a second, or fewer on slow machines, to spare the battery
   if (show || (!still && space() > 0 && performance.now() - drawn > Math.max(30, Math.min(250, spaceMs * 2.2)))) present();
 }
@@ -359,7 +427,7 @@ function readout() {
 let ptr = null, jd; const jx = $('jul').getContext('2d'); jd = jx.createImageData(132, 132);
 function kAt(px, py) {
   const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale;
-  if (mode === 'deep' && anchor) { const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; for (let j = 8; j >= 0; j--) { const t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } return [a, b]; }
+  if (near(u, v)) { const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; for (let j = 8; j >= 0; j--) { const t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } return [a, b]; }
   const x = toNum(cx) + u, y = toNum(cy) + v, F = fval(S, x, y), w = morph ** 3; if (w >= 1) return [F.re, F.im];
   const a = (x - home.mx) * home.k - .55, b = (y - home.my) * home.k; return w ? [a + (F.re - a) * w, b + (F.im - b) * w] : [a, b];
 }
@@ -378,28 +446,28 @@ function startDive(quietly) {
   flyHome = 0; morphing = 0; morph = 1; forming = 0; tw = null; Object.assign(V, DONE); const x = toNum(cx), y = toNum(cy), asp = innerWidth / innerHeight, wide = scale > home.s * .3; let T = null;
   const pts = S.outline.map(p => [p[0], p[1], Math.max(Math.abs(p[0] - x) / asp, Math.abs(p[1] - y))]);
   const pool = wide ? pts.filter(p => p[2] < scale * .8) : pts.sort((a, b) => a[2] - b[2]).slice(0, 3), src = pool.length ? pool : pts;
-  for (let i = 0; i < 40 && !T; i++) { const p = src[Math.floor(Math.random() * src.length)]; T = findTarget(S, p[0], p[1], Math.floor(Math.random() * SPOTS.length), Math.random() < .5); }
+  for (let i = 0; i < 40 && !T; i++) { const p = src[Math.floor(Math.random() * src.length)]; T = findTarget(S, p[0], p[1], Math.floor(Math.random() * MINI), Math.random() < .5); }
   if (T) { dive = T; anchor = null; setDive(true); if (!quietly) Music.go('dive', -1); dirty(); }
 }
 
 // ---------- the story: narrated history, then how the word forms, then what each button does ----------
 // story.js has the words, cues.js the caption times, voice/ the recordings. SCENES says what each chapter shows:
 // v: view settings, classic: the plain Mandelbrot set in place of the word, at: things to do as caption 0, 1, 2... starts
-const SEA = [-.7445, .1215, .013];                  // Seahorse Valley: a point of the plain set, and how much of it to show
+const MINI = 11, TURN = [-.00011013936, -.00017562523];                       // the little set in Seahorse Valley that both flights end at (see SPOTS), with its size and direction
 const SCENES = {
-  hello: { v: {}, m: 'home' },
-  julia: { v: { frac: 0, line: 0 }, m: 'julia', big: 1 },
-  mandel: { v: {}, m: 'form', classic: 1, at: { 1: () => { board(asciiSet()); goal = { ...goal, frac: 0 }; }, 2: () => { board(); goal = { ...goal, frac: 1 }; } } },
-  rule: { v: {}, m: 'zeros', classic: 1, at: { 1: () => board(line('z → z² + k')), 2: () => board(line('z → z² + k'), orbit('k = 1', ['0', '1', '2', '5', '26', '677', '458330'])), 3: () => board(line('z → z² + k'), orbit('k = −1', ['0', '−1', '0', '−1', '0', '−1', '0'])), 4: () => board() } },
-  plane: { v: { frac: 0, line: 0 }, m: 'poles', classic: 1, at: { 1: () => plane(), 2: () => turn(2), 3: () => turn(3), 4: () => { turn(4); goal = { ...goal, frac: 1 }; } } },
-  sea: { v: {}, m: 'field', classic: 1, at: { 0: () => { const c = home, k = c.k; glide([c.mx + (SEA[0] + .55) / k, c.my + SEA[1] / k, SEA[2] / k], 15); } } },
-  trace: { v: { frac: 0, line: 1 }, m: 'trace', at: { 1: () => board(line('z → z² + <b>k</b>')), 2: () => board(line('z → z² + <b>f(c)</b>')), 3: () => { board(); goal = { ...goal, trace: 1 }; } } },
-  zeros: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'zeros' },
-  poles: { v: { frac: 0, trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles' },
-  field: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'field' },
-  formula: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'bump', at: { 0: () => board(formula()) } },
-  ask: { v: { field: 1, frac: 1, iter: 60 }, m: 'rounds', rounds: 1 },
-  bump: { v: { zero: 1, line: 0 }, m: 'bump', near: 1 },
+  hello: { v: {}, m: 'home', fly: C => [[C[1] + 1.6, 0], [C[2] + 1.5, .24], [C[3] + 1, .47], [C[3] + 3, .56], [C[4] + 1, 1]], at: { 3: () => Music.go('dive', 1), 6: () => goal = { ...goal, frac: 0 } } },
+  julia: { v: { frac: 0, line: 0 }, m: 'julia' },
+  mandel: { v: { frac: 0 }, m: 'form', classic: 1, room: .4, at: { 2: () => goal = { ...goal, frac: 1 } } },
+  rule: { v: { frac: 0 }, m: 'zeros', classic: 1, at: { 4: () => goal = { ...goal, frac: 1 } } },
+  plane: { v: { frac: 0, line: 0 }, m: 'poles', classic: 1 },
+  sea: { v: {}, m: 'field', classic: 1, fly: C => [[C[0] + 6, 0], [C[1] + 3, .5], [C[2] + .5, .58], [C[3] - 1.5, .66], [C[3] + 1.2, 1]] },
+  trace: { v: { frac: 0, line: 1 }, m: 'trace', at: { 3: () => goal = { ...goal, trace: 1 } } },
+  zeros: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'zeros', room: .3, under: 1 },
+  poles: { v: { frac: 0, trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles', room: .3, under: 1 },
+  field: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'field', room: .45, under: 1 },
+  formula: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'bump', room: .48, under: 1 },
+  ask: { v: { field: 1, frac: 1, iter: 60 }, m: 'rounds', rounds: 1, room: .3, under: 1 },
+  bump: { v: { zero: 1, line: 0 }, m: 'bump', near: 1, room: .42 },
   move: { v: {}, m: 'home' },
   dive: { v: {}, m: 'dive', at: { 0: () => startDive(true) } },
   morph: { v: {}, m: 'morph', at: { 0: () => startMorph() } },
@@ -411,17 +479,37 @@ const SCENES = {
 const RATE = { trace: .3, zero: .4, pole: .4, line: 1.5, field: .8, frac: .9 };
 let goal = DONE, storyT = 0, cue = -1, held = false, waiting = 0, heard = false, plain = false, lensT = 0;
 
-const board = (...el) => $('board').replaceChildren(...el);
-function line(html) { const d = document.createElement('div'); d.className = 'ln'; d.innerHTML = html; return d; }
-function orbit(k, list) { return line(`<b>${k}</b>&ensp;` + list.map((v, i) => `<span style="animation-delay:${.6 + i * .75}s">${i ? '&nbsp;→&nbsp;' : ''}${v}</span>`).join('')); }
-function asciiSet() {                               // the set as a 1978 line printer would have drawn it
-  let t = ''; for (let j = 0; j < 25; j++) { for (let i = 0; i < 60; i++) { const a = -2.1 + i * 2.75 / 59, b = (12 - j) * .1; let x = 0, y = 0, n = 0; for (; n < 60 && x * x + y * y < 4; n++) { const u = x * x - y * y + a; y = 2 * x * y + b; x = u; } t += n === 60 ? '*' : ' '; } t += '\n'; }
-  return Object.assign(document.createElement('pre'), { textContent: t.split('\n').filter(l => l.trim()).join('\n') });
+// ---------- camera flights that follow the voice ----------
+let trip = null;
+function journey(q) {                               // from the whole picture to the little set: both ends, and how far along at each moment
+  if (trip) return trip; let T, d;
+  if (q.classic) { const [a, b] = spot(MINI, false); d = [home.k, 0]; T = { cx: toFix(home.mx) + toFix(toNum(a, FP + 64) / home.k + .55 / home.k), cy: toFix(home.my) + toFix(toNum(b, FP + 64) / home.k) }; }
+  else { const m = (S.box[0] + S.box[2]) / 2, L = [...S.outline].sort((a, c) => Math.abs(a[0] - m) + (S.box[3] - a[1]) * 3 - Math.abs(c[0] - m) - (S.box[3] - c[1]) * 3); for (let i = 0; i < 40 && !T; i++) T = findTarget(S, ...L[i * 3], MINI, false); T.refine(110); const F = fval(S, T.x, T.y); d = [F.re * F.pr[1] - F.im * F.pi[1], F.re * F.pi[1] + F.im * F.pr[1]]; }
+  const n = Math.hypot(...d), z = Math.hypot(...TURN), g = (a, b) => (a * b) / n / n, box = home.box, end = 2.5 * z / n * innerHeight / Math.min(box[2] - box[0], box[3] - box[1]) * .95;
+  const X = T.cx - toFix(.6 * (g(TURN[0], d[0]) + g(TURN[1], d[1]))), Y = T.cy - toFix(.6 * (g(TURN[1], d[0]) - g(TURN[0], d[1])));
+  return trip = { spot: { x: toNum(T.cx), y: toNum(T.cy), cx: T.cx, cy: T.cy, d, o: TURN }, X, Y, end, keys: q.fly(CUES[STORY[tour].id]) };
 }
-function plane() {
-  board(line('')); $('board').innerHTML = `<svg viewBox="-60 -60 120 120"><path d="M-52 0H52M0 52V-52" opacity=".5"/>${[-2, -1, 1, 2].map(n => `<path d="M${n * 20} -2v4M-2 ${n * 20}h4" opacity=".5"/>`).join('')}<text x="43" y="14">2</text><text x="12" y="-38">2i</text><text x="-42" y="14">−2</text><text x="14" y="46">−2i</text><g class="arm"><path d="M0 0H40"/><circle cx="40" r="3"/></g></svg>`;
+function along(K, t) {                              // smooth curve through the key moments that never turns back
+  if (t <= K[0][0]) return 0; const n = K.length - 1; if (t >= K[n][0]) return K[n][1]; let i = 0; while (t > K[i + 1][0]) i++;
+  const s = j => (K[j + 1][1] - K[j][1]) / (K[j + 1][0] - K[j][0]), m = j => j <= 0 || j >= n ? 0 : 2 * s(j - 1) * s(j) / (s(j - 1) + s(j)), h = K[i + 1][0] - K[i][0], u = (t - K[i][0]) / h;
+  return K[i][1] * (1 + 2 * u) * (1 - u) ** 2 + h * m(i) * u * (1 - u) ** 2 + K[i + 1][1] * u * u * (3 - 2 * u) + h * m(i + 1) * u * u * (u - 1);
 }
-const turn = n => { if (!$('board').querySelector('.arm')) plane(); const a = $('board').querySelector('.arm'); a.getBoundingClientRect(); a.style.transform = `rotate(${-90 * (n - 1)}deg)`; };
+function flight(q) {
+  const j = journey(q); if (storyT < j.keys[0][0]) return; tw = null; const s = Math.exp(Math.log(home.s) + Math.log(j.end / home.s) * along(j.keys, still ? CUES[STORY[tour].id][cue + 1] - .3 : storyT)), w = (s / home.s) ** 1.35;
+  const x = j.X + toFix((home.hx - toNum(j.X)) * w + s * home.right / innerHeight), y = j.Y + toFix((home.hy - toNum(j.Y)) * w - s * home.lift); if (x !== cx || y !== cy || s !== scale) { cx = x; cy = y; scale = want = s; dirty(); }
+}
+// what the film needs to know to draw over the picture
+let tint = null, tintOf = -1;
+function colours() {
+  if (tintOf === pal) return tint; tintOf = pal; const p = PALS[pal], L = h => { const c = rgb(h); return .3 * c[0] + .59 * c[1] + .11 * c[2]; }, hex = c => '#' + c.map(v => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join(''), to = (h, k, q) => hex(rgb(h).map((v, i) => v + (rgb(q)[i] - v) * k));
+  const far = [...p.c].filter(h => h !== p.ink).sort((a, b) => Math.abs(L(b) - L(p.paper)) - Math.abs(L(a) - L(p.paper))), pop = p.dark ? p.pop : far[0], hot = p.dark ? to(p.c[4], .42, '#ffffff') : far[1];
+  return tint = { key: p.name, ink: p.ink, paper: p.paper, pop, hot, on: p.dark ? '#07101c' : p.paper, back: p.dark ? to(p.c[0], .5, '#000000') : p.paper, track: to(p.paper, .3, p.ink), deep: p.dark ? p.fill : p.ink, zero: '#ffffff', pole: p.dark ? p.pop : p.ink, hi: to(p.paper, .45, pop), lo: to(p.paper, .25, hot), ramp: (p.dark ? [p.c[0], p.c[1], p.c[2], p.c[4], p.c[3]] : p.c).map(h => rgb(h).map(v => v * 255)), in: rgb(p.fill || p.ink).map(v => v * 255) };
+}
+function film() {
+  const id = STORY[tour].id, q = SCENES[id], W = innerWidth, H = innerHeight; if (q.fly) journey(q);
+  Film.draw({ id, t: Math.max(storyT, 0), C: CUES[id], W, H, S, V, home, scale, morph, rounds, fval, label, view: cv, col: colours(), box: home.box, room: home.room, spot: trip?.spot, deep: trip && home.s / trip.end, cx: toNum(cx), cy: toNum(cy),
+    P: (x, y, X, Y) => [W / 2 + (X === undefined ? x - toNum(cx) : toNum(X - cx)) / scale * H / 2, H / 2 - (Y === undefined ? y - toNum(cy) : toNum(Y - cy)) / scale * H / 2] }, still);
+}
 function formula() {
   const f = (a, b) => `<mfrac><mrow><mi>c</mi><mo>−</mo>${a}</mrow><mrow><mi>c</mi><mo>−</mo>${b}</mrow></mfrac>`, sub = x => `<msub><mi>${x}</mi><mi>j</mi></msub>`, d = document.createElement('div'); d.className = 'fm';
   d.innerHTML = `<math display="block"><mi>z</mi><mo>→</mo><msup><mi>z</mi><mn>2</mn></msup><mo>+</mo><mn>${Math.exp(S.C).toFixed(2)}</mn><mo>·</mo><munderover><mo>∏</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mn>${S.n / 2}</mn></munderover>${f(sub('z'), sub('p'))}</math>`; return d;
@@ -440,35 +528,35 @@ function glide(to, time) {                          // move the camera to [x, y,
 function aim(time) {
   if (SCENES[STORY[tour].id].roam && innerWidth < 1000) { const pad = $('lens').offsetWidth + 20, H = innerHeight, R = innerWidth - home.right, k = R / (R - pad); return glide([home.mx + home.s * k * (home.right + pad) / H, home.my - home.s * k * home.lift, home.s * k], time); }   // room for the lens beside the word
   if (!SCENES[STORY[tour].id].near) return glide([home.x, home.y, home.s], time);
-  const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2, b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a), z = S.s * 1.7; glide([b[0] + z * home.right / innerHeight, b[1] - S.s * .5, z], time);
+  const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2, b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a), z = S.s * 1.5 * innerHeight / Math.min(innerWidth - home.right, innerHeight * (1 - Math.abs(home.lift))); glide([b[0] + z * home.right / innerHeight, b[1] - S.s * .4 - z * home.lift, z], time);
 }
 function goTour(i) {
   const fresh = tour < 0, ch = STORY[i], q = SCENES[ch.id]; tour = i; forming = 0; morphing = 0; if (dive) setDive(false); flyHome = 0; $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false);
   if (fresh) { Object.assign(V, DONE); morph = 1; }
   goal = { ...DONE, ...q.v }; rounds = 0; V.iter = goal.iter; if (q.rounds) { V.iter = 1; V.frac = Math.min(V.frac, .001); }
-  plain = !!q.classic; if (!q.at?.[0] || ch.id !== 'formula') board(); storyT = 0; cue = -1; waiting = 0; lensT = 0; ptr = null;
+  plain = !!q.classic; storyT = 0; cue = -1; waiting = 0; lensT = 0; ptr = null;
   const tools = ch.tools; document.body.classList.toggle('guide', !!tools); document.body.classList.add('tale'); document.body.classList.remove('typing'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); tools?.forEach(t => $(t).classList.add('hot'));
   $('dock').hidden = !tools; $('tour').hidden = false; $('tt').textContent = ch.t.replace('{n}', (S.n / 2).toLocaleString('en')); $('tp').textContent = said(0);
   if (fresh) $('dots').innerHTML = STORY.map(() => '<i><b></b></i>').join(''); [...$('dots').children].forEach((d, j) => d.firstChild.style.width = j < i ? '100%' : 0);
-  $('back').disabled = !i; setLens(!!q.big || !!q.roam, !!q.big); setHome(); aim(2.4); Music.go(q.m, 1); Voice.play(ch.id, () => storyT); if (STORY[i + 1]) Voice.load(STORY[i + 1].id); dirty();
+  $('back').disabled = !i; setLens(!!q.roam); setHome(); aim(V.frac < .02 && V.field < .02 && V.trace < .02 ? .01 : 2.4); Music.go(q.m, 1); Voice.play(ch.id, () => storyT); if (STORY[i + 1]) Voice.load(STORY[i + 1].id); dirty();
 }
 const said = j => STORY[tour].say[j].split('|')[0];
-function setLens(on, big) {
-  julia = on; $('julia').setAttribute('aria-pressed', on); $('lens').hidden = !on; $('lens').classList.toggle('big', !!big); $('pin').hidden = true; const n = big ? 240 : 132; if ($('jul').width !== n) { $('jul').width = $('jul').height = n; jd = jx.createImageData(n, n); }
-  $('lens').style.top = tour >= 0 && !big ? ((innerHeight > 460 ? $('tour').getBoundingClientRect().bottom : 66) + $('dock').getBoundingClientRect().top - $('lens').offsetWidth) / 2 + 'px' : ''; if (on) lens();
+function setLens(on) {
+  julia = on; $('julia').setAttribute('aria-pressed', on); $('lens').hidden = !on; $('pin').hidden = true;
+  $('lens').style.top = tour >= 0 ? ((innerHeight > 460 ? $('tour').getBoundingClientRect().bottom : 66) + $('dock').getBoundingClientRect().top - $('lens').offsetWidth) / 2 + 'px' : ''; if (on) lens();
 }
 function stepTour(dt) {
   let ch = false; const id = STORY[tour].id, q = SCENES[id], end = CUES[id];
   if (V.frac <= 0 || still) { const m = plain ? 0 : 1; if (morph !== m) { morph = m; ch = true; } }
   const g = plain !== (morph < 1) && !morphing ? { ...goal, frac: 0 } : goal;                         // swap the word and the plain set while neither shows
   for (const k in RATE) if (V[k] !== g[k]) { const d = still ? 9 : RATE[k] * dt; V[k] += Math.max(-d * 1.6, Math.min(d, g[k] - V[k])); ch = true; }
-  if (q.rounds && V.iter < goal.iter) { V.iter = still ? goal.iter : Math.min(goal.iter, V.iter + dt * (.7 + V.iter * .32)); ch = true; const n = Math.round(V.iter); if (n !== rounds) { rounds = n; $('tt').textContent = `Ask the Mandelbrot question: ${n} ${n === 1 ? 'round' : 'rounds'}`; } }
+  if (q.rounds && V.iter < goal.iter) { V.iter = still ? goal.iter : Math.min(goal.iter, V.iter + dt * (.7 + V.iter * .32)); ch = true; const n = Math.round(V.iter); if (n !== rounds) { rounds = n; } }
   if (ch) dirty();
   if (julia && !held) {
-    lensT += dt; const a = lensT * .33 + 1.1;
-    if (q.big) lens([1.03 * (Math.cos(a) / 2 - Math.cos(2 * a) / 4), 1.03 * (Math.sin(a) / 2 - Math.sin(2 * a) / 4)]);
-    else if (q.roam) { const o = S.outline[Math.floor(lensT * 5) % S.outline.length], n = S.outline[(Math.floor(lensT * 5) + 1) % S.outline.length], f = lensT * 5 % 1, w = Math.hypot(n[0] - o[0], n[1] - o[1]) < S.s * 3 ? f : 0; ptr = [innerWidth / 2 + (o[0] + (n[0] - o[0]) * w - toNum(cx)) / scale * innerHeight / 2, innerHeight / 2 - (o[1] + (n[1] - o[1]) * w - toNum(cy)) / scale * innerHeight / 2]; $('pin').hidden = false; $('pin').style.left = ptr[0] + 'px'; $('pin').style.top = ptr[1] + 'px'; lens(); }
+    lensT += dt;
+    if (q.roam) { const o = S.outline[Math.floor(lensT * 5) % S.outline.length], n = S.outline[(Math.floor(lensT * 5) + 1) % S.outline.length], f = lensT * 5 % 1, w = Math.hypot(n[0] - o[0], n[1] - o[1]) < S.s * 3 ? f : 0; ptr = [innerWidth / 2 + (o[0] + (n[0] - o[0]) * w - toNum(cx)) / scale * innerHeight / 2, innerHeight / 2 - (o[1] + (n[1] - o[1]) * w - toNum(cy)) / scale * innerHeight / 2]; $('pin').hidden = false; $('pin').style.left = ptr[0] + 'px'; $('pin').style.top = ptr[1] + 'px'; lens(); }
   }
+  if (q.fly) flight(q);
   // the clock follows the voice; with no sound, or no recording, it runs by itself and the captions carry the story
   Music.under(Voice.live && !held); if (held) return; const v = Voice.at;
   if (v !== null) { if (v > storyT) storyT = v; else if (storyT - v > 1.5) storyT += dt; } else if (waiting < 2 && storyT < .1) waiting += dt; else storyT += dt;
@@ -478,7 +566,7 @@ function stepTour(dt) {
 }
 function hold(on) { held = on; $('hold').classList.toggle('on', on); $('hold').setAttribute('aria-label', on ? 'Play' : 'Pause'); if (!on) Voice.unlock(); Voice.pause(on); }
 function endTour(diving) {
-  if (tour < 0) return; tour = -1; tw = null; plain = false; morph = 1; morphing = 0; hold(false); Voice.stop(); Music.under(false); board(); setLens(false); Object.assign(V, DONE); $('tour').hidden = true; $('dock').hidden = false; document.body.classList.remove('guide', 'tale'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); setHome(); hud = '';
+  if (tour < 0) return; tour = -1; tw = null; plain = false; morph = 1; morphing = 0; hold(false); Voice.stop(); Music.under(false); Film.clear(); setLens(false); Object.assign(V, DONE); $('tour').hidden = true; $('dock').hidden = false; document.body.classList.remove('guide', 'tale'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); setHome(); hud = '';
   if (diving) { if (!dive) startDive(); } else { goHome(true); Music.go('home'); } dirty();
 }
 // the first word, shape or drawing of a visit starts the story; Skip leaves it at one tap
@@ -495,10 +583,11 @@ cv.addEventListener('pointermove', e => {
   ptr = [e.clientX, e.clientY]; const p = ps.get(e.pointerId); if (!p) { if (julia) lens(); return; }
   const dx = e.clientX - p[0], dy = e.clientY - p[1], n = ps.size; ps.set(e.pointerId, ptr);
   cx -= toFix(2 * dx / innerHeight * scale / n); cy += toFix(2 * dy / innerHeight * scale / n); clampView();
-  if (n === 2) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 10) { const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; zoomAt(pinch / d, X, Y); if (d > pinch) magnet(X, Y); want = scale; } pinch = d; } dirty();
+  if (n === 2) { const [a, b] = [...ps.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 10) { const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; zoomAt(pinch / d, X, Y); if (d > pinch) magnet(X, Y, .9); want = scale; } pinch = d; } dirty();
 });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { ps.delete(e.pointerId); pinch = 0; });
-const push = (k, x = innerWidth / 2, y = innerHeight / 2) => { if (dive || flyHome) stopAuto(); pivot = [x, y]; want = Math.min(home.s * 1.6, Math.max(LIMIT, want * k)); };
+const middle = () => [(innerWidth - home.right) / 2, innerHeight * (1 - home.lift) / 2];
+const push = (k, x = middle()[0], y = middle()[1]) => { if (dive || flyHome) stopAuto(); pivot = [x, y, x === middle()[0] && y === middle()[1] ? .12 : .5]; want = Math.min(home.s * 1.6, Math.max(LIMIT, want * k)); };
 cv.addEventListener('wheel', e => { e.preventDefault(); push(Math.exp(Math.max(-90, Math.min(90, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? .012 : .0034)), e.clientX, e.clientY); }, { passive: false });
 // fingers zoom by pinching or with the buttons; a double click zooms only with a mouse
 let byMouse = false; addEventListener('pointerdown', e => byMouse = e.pointerType === 'mouse', true); cv.addEventListener('dblclick', e => { if (byMouse) push(.2, e.clientX, e.clientY); });
@@ -541,9 +630,9 @@ $('pad').addEventListener('pointerdown', e => { $('pad').setPointerCapture(e.poi
 $('pad').addEventListener('pointermove', e => { if (pen) { const p = padAt(e); stroke(pen, p); pen = p; } }); $('pad').addEventListener('pointerup', () => pen = null);
 $('use').onclick = () => { const c = document.createElement('canvas'); c.width = 860; c.height = 560; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage($('pad'), 30, 30); if (build(grab(x, c, 230), heard)) { $('word').value = ''; label = ''; $('dd').close(); made(); } };
 function toast(m, ms = 3500) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, ms); }
-function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && (Math.abs(scale / home.s - 1) < .01); if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (tour >= 0) { tw = null; if (!dive) { aim(.01); } setLens(julia, $('lens').classList.contains('big')); } else if (at) goHome(false); } dirty(); }
+function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && (Math.abs(scale / home.s - 1) < .01); if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (tour >= 0) { tw = null; if (!dive) { aim(.01); } setLens(julia); } else if (at) goHome(false); } clearKeys(); base = null; comp && (comp.ok = false); dirty(); }
 addEventListener('resize', resize);
-cv.addEventListener('webglcontextrestored', () => { anchor = null; dirty(); });
+cv.addEventListener('webglcontextrestored', () => { anchor = null; clearKeys(); base = null; dirty(); });
 addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && h.toUpperCase() !== label.toUpperCase()) { $('word').value = h.toUpperCase(); setWord(h.toUpperCase(), true); } });
 
 async function start(d) {
@@ -554,5 +643,5 @@ async function start(d) {
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ word: label, pal, bloom: $('bloom').value }));
 if (hot?.ready) hot.ready(d => start(d || {})); else start(hot?.data ?? {});
-window.wordbrot = { goTour, endTour, formulaText, get story() { return { tour, id: STORY[tour]?.id, t: storyT, cue, held, voice: Voice.at, live: Voice.live }; }, skipTo(t) { storyT = t; }, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, tiles: tiles && [tiles.i, tiles.length], max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
+window.wordbrot = { goTour, endTour, formulaText, get story() { return { tour, id: STORY[tour]?.id, t: storyT, cue, held, voice: Voice.at, live: Voice.live }; }, skipTo(t) { storyT = t; }, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, keys: keys.map(k => +(k.s / scale).toFixed(2)), job: job && [job.i, job.L.length, job.aa], done: keys.some(k => exact(k) && k.aa > 1), rate, soft: !!base && base.s === scale && base.x === cx && base.y === cy && base.key === sceneKey && !keys.some(k => covers(k, 2.6)), max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
 }

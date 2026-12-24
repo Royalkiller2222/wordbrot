@@ -3,13 +3,15 @@
   GEMINI_API_KEY=... python tools/voice.py gemini [voice] [chapter ids...]
   KOKORO_DIR=...     python tools/voice.py kokoro [voice] [chapter ids...]   (open model, runs offline)
 
+A kokoro voice can be a mix, such as am_onyx:.6+am_michael:.4. SPEED (1 is normal) sets the pace.
+
 Needs numpy, soundfile and ffmpeg, plus kokoro-onnx for the second one. KOKORO_DIR holds kokoro.onnx and voices.bin.
 """
 import base64, concurrent.futures, io, json, os, pathlib, subprocess, sys, time, urllib.error, urllib.request
 import numpy as np, soundfile as sf
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SR, HEAD, GAP, LONGEST = 24000, .15, .5, .75        # samples a second; seconds before, between lines, and the longest pause kept
+SR, HEAD, GAP, LONGEST = 24000, .3, .62, .75       # samples a second; seconds before, between lines, and the longest pause kept
 MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
 
 
@@ -69,8 +71,9 @@ def gemini(voice):                                  # one take per chapter, so t
 
 def kokoro(voice):                                  # line by line, with its own spellings (after the "|") for names and letters
     from kokoro_onnx import Kokoro
-    d = pathlib.Path(os.environ.get("KOKORO_DIR", ".")); k = Kokoro(str(d / "kokoro.onnx"), str(d / "voices.bin")); lang = "en-gb" if voice[0] == "b" else "en-us"
-    return lambda lines: [trim(k.create(l.split("|")[-1].replace("’", "'"), voice=voice, speed=.94, lang=lang)[0].astype("float32")) for l in lines]
+    d = pathlib.Path(os.environ.get("KOKORO_DIR", ".")); k = Kokoro(str(d / "kokoro.onnx"), str(d / "voices.bin")); lang = "en-gb" if voice[0] == "b" else "en-us"; speed = float(os.environ.get("SPEED", .88))
+    mix = [p.split(":") for p in voice.split("+")]; style = sum(k.voices[n] * float(*w or [1]) for n, *w in mix)
+    return lambda lines: [trim(k.create(l.split("|")[-1].replace("’", "'"), voice=style, speed=speed, lang=lang)[0].astype("float32")) for l in lines]
 
 
 def record(ch):
@@ -78,12 +81,12 @@ def record(ch):
     for a in take(ch["say"]):
         a = tighten(a); at.append(round(t, 2)); parts += [a, np.zeros(int(GAP * SR), "float32")]; t += len(a) / SR + GAP
     wav = io.BytesIO(); sf.write(wav, np.concatenate(parts), SR, format="WAV")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "-", "-af", "highpass=f=70,loudnorm=I=-17:TP=-2:LRA=7", "-ar", str(SR), "-ac", "1", "-b:a", "64k", str(out / (ch["id"] + ".mp3"))], input=wav.getvalue(), check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "-", "-af", "highpass=f=45,equalizer=f=140:t=q:w=1:g=2,loudnorm=I=-17:TP=-2:LRA=7", "-ar", str(SR), "-ac", "1", "-b:a", "64k", str(out / (ch["id"] + ".mp3"))], input=wav.getvalue(), check=True)
     print(ch["id"], round(t, 1), flush=True); return ch["id"], at + [round(t, 2)]
 
 
 engine = sys.argv[1] if len(sys.argv) > 1 else "gemini"
-voice = sys.argv[2] if len(sys.argv) > 2 else {"gemini": "Sulafat", "kokoro": "af_heart"}[engine]
+voice = sys.argv[2] if len(sys.argv) > 2 else {"gemini": "Sulafat", "kokoro": "am_onyx:.6+am_michael:.4"}[engine]
 only = sys.argv[3:]
 src = (ROOT / "story.js").read_text(); story = json.loads(src[src.index("["):src.rindex("]") + 1])
 out = ROOT / "voice"; out.mkdir(exist_ok=True); cf = ROOT / "cues.js"
