@@ -173,10 +173,10 @@ function build(mask, fly = true) {
   setHome(); goHome(false); morph = 1; morphing = 0; Object.assign(V, DONE); forming = fly && !still ? 1e-6 : 0; if (tour < 0) Music.go(forming ? 'form' : 'home', forming ? 1 : 0); return true;
 }
 function setHome() {                                // frame the word in whatever space the panels leave free
-  const [x0, y0, x1, y1] = S.box, W = innerWidth, H = innerHeight, side = H <= 460 && !$('tour').hidden, top = side ? 76 : 86;
-  const right = side ? $('tour').offsetWidth + 16 : 0, dock = side ? 12 : ($('dock').offsetHeight || $('tour').offsetHeight || 150) + 16;
-  const m = S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / Math.max(.3, (H - dock - top) / H) * 1.06, ((x1 - x0) / 2 + m) / ((W - right) / H) * 1.05);
-  home = { x: (x0 + x1) / 2 + sc * right / H, y: (y0 + y1) / 2 - sc * (dock - top) / H, s: sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k: 1.15 / Math.max((y1 - y0) / 2, (x1 - x0) / 4), right };
+  const [x0, y0, x1, y1] = S.box, W = innerWidth, H = innerHeight, side = H <= 460 && !$('tour').hidden, both = !side && !$('tour').hidden && !$('dock').hidden, top = side ? 76 : both ? $('tour').getBoundingClientRect().bottom + 10 : 86;
+  const right = side ? $('tour').offsetWidth + 16 : 0, dock = side ? ($('dock').hidden ? 12 : $('dock').offsetHeight + 20) : ($('dock').offsetHeight || $('tour').offsetHeight || 150) + 16;
+  const m = S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / Math.max(.16, (H - dock - top) / H) * 1.06, ((x1 - x0) / 2 + m) / ((W - right) / H) * 1.05);
+  home = { x: (x0 + x1) / 2 + sc * right / H, y: (y0 + y1) / 2 - sc * (dock - top) / H, s: sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k: 1.15 / Math.max((y1 - y0) / 2, (x1 - x0) / 4), right, lift: (dock - top) / H };
 }
 let flyHome = 0;
 function goHome(smooth) { setDive(false); if (smooth && !still && scale < home.s * .9) flyHome = 1; else { cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty(); }
@@ -325,8 +325,8 @@ function tick(t) {
     if (p >= 1) { forming = 0; Object.assign(V, DONE); if (tour < 0) Music.go('home'); } dirty();
   }
   if (tour >= 0) stepTour(dt);
-  if (tw) { const k = tw.t = Math.min(1, tw.t + dt / 2.4), e = k * k * (3 - 2 * k); scale = want = Math.exp(Math.log(tw.a[2]) * (1 - e) + Math.log(tw.b[2]) * e); const f = tw.a[2] === tw.b[2] ? e : (tw.a[2] - scale) / (tw.a[2] - tw.b[2]); cx = toFix(tw.a[0] + (tw.b[0] - tw.a[0]) * f); cy = toFix(tw.a[1] + (tw.b[1] - tw.a[1]) * f); if (k >= 1) tw = null; dirty(); }
-  if (morphing) { morph = Math.min(1, morph + dt / 5); if (morph >= 1) { morphing = 0; Music.go('home'); } dirty(); }
+  if (tw) { const k = tw.t = Math.min(1, tw.t + dt / tw.d), e = k * k * (3 - 2 * k); scale = want = Math.exp(Math.log(tw.a[2]) * (1 - e) + Math.log(tw.b[2]) * e); const f = tw.a[2] === tw.b[2] ? e : (tw.a[2] - scale) / (tw.a[2] - tw.b[2]); cx = toFix(tw.a[0] + (tw.b[0] - tw.a[0]) * f); cy = toFix(tw.a[1] + (tw.b[1] - tw.a[1]) * f); if (k >= 1) tw = null; dirty(); }
+  if (morphing) { morph = Math.min(1, morph + dt / 5); if (morph >= 1) { morphing = 0; if (tour < 0) Music.go('home'); } dirty(); }
   if (flyHome) {
     const f = Math.log(home.s / scale), k = Math.min(1, dt * Math.max(2.2, Math.min(40, 8 / f * 1.2)) * .8); scale = Math.exp(Math.log(scale) + f * k); want = scale;
     const g = Math.min(1, (scale / home.s) ** 1.2 * k * 2.2); cx += (toFix(home.x) - cx) * B(Math.round(g * 1e6)) / 1000000n; cy += (toFix(home.y) - cy) * B(Math.round(g * 1e6)) / 1000000n;
@@ -337,7 +337,7 @@ function tick(t) {
     want = scale; Music.depth(Math.log10(home.s / scale)); if (scale <= LIMIT) { scale = want = LIMIT; setDive(false); toast('10²⁸⁰. This page stops here; the fractal keeps going.'); } dirty();
   } else if (Math.abs(Math.log(want / scale)) > .002 && pivot) { const f = (want / scale) ** (1 - Math.exp(-dt * 11)); zoomAt(f, ...pivot); if (f < 1) magnet(...pivot); }
   let show = need1 || !shown; drift(dt);
-  if (need1) { need1 = false; moved = t; tiles = null; prepare(false); frameFast(); readout(); lens(); }
+  if (need1) { need1 = false; moved = t; tiles = null; prepare(false); frameFast(); readout(); if (tour < 0) lens(); }
   else if (!tiles && t - moved > 140) { startTiles(); show = true; }
   else if (tiles && tiles.i < tiles.length) { frameTiles(); show = true; }
   // at rest, animate at up to 30 frames a second, or fewer on slow machines, to spare the battery
@@ -349,71 +349,143 @@ const SIZES = [[1.27e7, 'the Earth'], [1.2e6, 'Texas'], [5e4, 'a big city'], [88
 function readout() {
   const z = home.s / scale, m = $('mag'), e = Math.floor(Math.log10(z)); m.textContent = '';
   if (z < 1000) m.textContent = (z < 10 ? z.toFixed(1).replace('.0', '') : Math.round(z)) + '×'; else if (e < 6) m.textContent = (+z.toPrecision(2)).toLocaleString('en') + '×'; else { m.append((z / 10 ** e).toFixed(1) + ' × 10', Object.assign(document.createElement('sup'), { textContent: e })); }
-  const w = 1.27e7 / z; let f = 'Type a word, then dive in';
+  const w = 1.27e7 / z; let f = heard ? 'Type a word, then dive in' : 'Type a word and press Go';
   if (z > 1.5) { if (w > 8e-16) { const b = SIZES.reduce((a, c) => Math.abs(Math.log(c[0] / w)) < Math.abs(Math.log(a[0] / w)) ? c : a); f = `If the word were as wide as Earth, this view is about the size of ${b[1]}`; } else if (w > 1.6e-35) f = 'If the word were as wide as Earth, you’d be inside a proton'; else { const n = Math.max(1, Math.round(Math.log10(1.6e-35 / w))); f = `${n} ${n === 1 ? 'zero' : 'zeros'} smaller than the Planck length, and still going`; }; }
   if (innerWidth < 560) f = f.replace('If the word were as wide as Earth, this view is about the size of', 'On an Earth-sized word, you’d see').replace('If the word were as wide as Earth, you’d be', 'On an Earth-sized word, you’re').replace(', and still going', '');
   if (f !== hud) $('fact').textContent = hud = f;
 }
 
 // ---------- Julia lens ----------
-let ptr = null; const jx = $('jul').getContext('2d'), jd = jx.createImageData(132, 132);
+let ptr = null, jd; const jx = $('jul').getContext('2d'); jd = jx.createImageData(132, 132);
 function kAt(px, py) {
   const u = (2 * px - innerWidth) / innerHeight * scale, v = (innerHeight - 2 * py) / innerHeight * scale;
   if (mode === 'deep' && anchor) { const x = u + toNum(cx - anchor.ax), y = v + toNum(cy - anchor.ay), T = anchor.T; let a = 0, b = 0; for (let j = 8; j >= 0; j--) { const t = a * x - b * y + T.hr[j]; b = a * y + b * x + T.hi[j]; a = t; } return [a, b]; }
-  const F = fval(S, toNum(cx) + u, toNum(cy) + v); return [F.re, F.im];
+  const x = toNum(cx) + u, y = toNum(cy) + v, F = fval(S, x, y), w = morph ** 3; if (w >= 1) return [F.re, F.im];
+  const a = (x - home.mx) * home.k - .55, b = (y - home.my) * home.k; return w ? [a + (F.re - a) * w, b + (F.im - b) * w] : [a, b];
 }
-function lens() {
-  if (!julia) return; const [a, b] = kAt(...(ptr || [innerWidth / 2, innerHeight / 2])), C = PALS[pal].c.map(h => rgb(h).map(v => v * 255)), I = rgb(PALS[pal].fill || PALS[pal].ink).map(v => v * 255), d = jd.data;
-  for (let j = 0; j < 132; j++) for (let i = 0; i < 132; i++) {
-    let x = (i - 66) / 41, y = (66 - j) / 41, n = 0, r = 0; for (; n < 90; n++) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; r = x * x + y * y; if (r > 400) break; }
-    const o = 4 * (j * 132 + i); let c = I; if (n < 90) { const t = Math.log(1 + Math.max(0, n + 1.6 - Math.log2(Math.log(r)))) * 1.7 % 6, q = Math.floor(t), f = t - q; c = C[q].map((v, z) => v + (C[(q + 1) % 6][z] - v) * f); }
+function lens(k) {
+  if (!julia) return; const N = jd.width, m = N / 2, u = N / 3.22, [a, b] = k || kAt(...(ptr || [innerWidth / 2, innerHeight / 2])), C = PALS[pal].c.map(h => rgb(h).map(v => v * 255)), I = rgb(PALS[pal].fill || PALS[pal].ink).map(v => v * 255), d = jd.data;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    let x = (i - m) / u, y = (m - j) / u, n = 0, r = 0; for (; n < 90; n++) { const t = x * x - y * y + a; y = 2 * x * y + b; x = t; r = x * x + y * y; if (r > 400) break; }
+    const o = 4 * (j * N + i); let c = I; if (n < 90) { const t = Math.log(1 + Math.max(0, n + 1.6 - Math.log2(Math.log(r)))) * 1.7 % 6, q = Math.floor(t), f = t - q; c = C[q].map((v, z) => v + (C[(q + 1) % 6][z] - v) * f); }
     d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
   } jx.putImageData(jd, 0, 0);
 }
 
 // ---------- dive ----------
 function setDive(on) { if (!on) dive = null; $('dive').setAttribute('aria-pressed', !!on); const s = $('dive').querySelector('span'); s.textContent = on ? 'Stop' : 'Dive'; $('dive').setAttribute('aria-label', on ? 'Stop diving' : 'Dive'); }
-function startDive() {
+function startDive(quietly) {
   flyHome = 0; morphing = 0; morph = 1; forming = 0; tw = null; Object.assign(V, DONE); const x = toNum(cx), y = toNum(cy), asp = innerWidth / innerHeight, wide = scale > home.s * .3; let T = null;
   const pts = S.outline.map(p => [p[0], p[1], Math.max(Math.abs(p[0] - x) / asp, Math.abs(p[1] - y))]);
   const pool = wide ? pts.filter(p => p[2] < scale * .8) : pts.sort((a, b) => a[2] - b[2]).slice(0, 3), src = pool.length ? pool : pts;
   for (let i = 0; i < 40 && !T; i++) { const p = src[Math.floor(Math.random() * src.length)]; T = findTarget(S, p[0], p[1], Math.floor(Math.random() * SPOTS.length), Math.random() < .5); }
-  if (T) { dive = T; anchor = null; setDive(true); Music.go('dive', -1); dirty(); }
+  if (T) { dive = T; anchor = null; setDive(true); if (!quietly) Music.go('dive', -1); dirty(); }
 }
 
-// ---------- the tour: how a word becomes a fractal ----------
-const nm = () => label ? `“${label}”` : 'your shape';
-const STEPS = [
-  { t: () => 'Start with the outline', p: () => `Trace the edge of ${nm()}. Every spot on the screen is a complex number: a left-right part plus an up-down part times i.`, v: { trace: 1, line: 1 }, m: 'trace' },
-  { t: () => 'Plant zeros just inside', p: () => `Put ${(S.n / 2).toLocaleString('en')} white dots a hair inside the edge. Then build a formula, f, that equals exactly zero at every one of them. Near these dots, f is tiny.`, v: { trace: 1, line: 1, zero: 1 }, m: 'zeros' },
-  { t: () => 'Add poles just outside', p: () => 'Pair each zero with a pole on the other side of the edge. At a pole the formula divides by zero and shoots to infinity. Near these dots, f is huge.', v: { trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles' },
-  { t: () => 'Together they make a landscape', p: () => 'This is the size of f, coloured by height. A deep valley fills the letters, a high plain surrounds them, and the cliff between runs right along your outline.', v: { zero: 1, pole: 1, line: 0, field: 1 }, m: 'field' },
-  { t: () => 'Ask the Mandelbrot question', p: () => 'At each point take k = f(point), start from z = 0 and repeat z → z² + k. If z stays small, the point stays dark. If it runs away, colour it by how soon.', v: { field: 1, frac: 1, iter: 60 }, m: 'rounds' },
-  { t: () => 'Every zero grew a Mandelbrot set', p: () => `Across the cliff, f passes through every value the Mandelbrot set needs, once per zero. So the edge is ${(S.n / 2).toLocaleString('en')} real Mandelbrot sets, bent into your word. Each one has endless detail.`, v: { zero: 1, line: 0, frac: 1, iter: 400 }, m: 'bump', zoom: 1 },
-];
-const RATE = { trace: .45, zero: .5, pole: .5, line: 1.5, field: .8, frac: .9 };
+// ---------- the story: narrated history, then how the word forms, then what each button does ----------
+// story.js has the words, cues.js the caption times, voice/ the recordings. SCENES says what each chapter shows:
+// v: view settings, classic: the plain Mandelbrot set in place of the word, at: things to do as caption 0, 1, 2... starts
+const SEA = [-.7445, .1215, .013];                  // Seahorse Valley: a point of the plain set, and how much of it to show
+const SCENES = {
+  hello: { v: {}, m: 'home' },
+  julia: { v: { frac: 0, line: 0 }, m: 'julia', big: 1 },
+  mandel: { v: {}, m: 'form', classic: 1, at: { 1: () => { board(asciiSet()); goal = { ...goal, frac: 0 }; }, 2: () => { board(); goal = { ...goal, frac: 1 }; } } },
+  rule: { v: {}, m: 'zeros', classic: 1, at: { 1: () => board(line('z → z² + k')), 2: () => board(line('z → z² + k'), orbit('k = 1', ['0', '1', '2', '5', '26', '677', '458330'])), 3: () => board(line('z → z² + k'), orbit('k = −1', ['0', '−1', '0', '−1', '0', '−1', '0'])), 4: () => board() } },
+  plane: { v: { frac: 0, line: 0 }, m: 'poles', classic: 1, at: { 1: () => plane(), 2: () => turn(2), 3: () => turn(3), 4: () => { turn(4); goal = { ...goal, frac: 1 }; } } },
+  sea: { v: {}, m: 'field', classic: 1, at: { 0: () => { const c = home, k = c.k; glide([c.mx + (SEA[0] + .55) / k, c.my + SEA[1] / k, SEA[2] / k], 15); } } },
+  trace: { v: { frac: 0, line: 1 }, m: 'trace', at: { 1: () => board(line('z → z² + <b>k</b>')), 2: () => board(line('z → z² + <b>f(c)</b>')), 3: () => { board(); goal = { ...goal, trace: 1 }; } } },
+  zeros: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'zeros' },
+  poles: { v: { frac: 0, trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles' },
+  field: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'field' },
+  formula: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'bump', at: { 0: () => board(formula()) } },
+  ask: { v: { field: 1, frac: 1, iter: 60 }, m: 'rounds', rounds: 1 },
+  bump: { v: { zero: 1, line: 0 }, m: 'bump', near: 1 },
+  move: { v: {}, m: 'home' },
+  dive: { v: {}, m: 'dive', at: { 0: () => startDive(true) } },
+  morph: { v: {}, m: 'morph', at: { 0: () => startMorph() } },
+  lens: { v: {}, m: 'julia', roam: 1 },
+  make: { v: {}, m: 'form' },
+  look: { v: {}, m: 'home' },
+  bye: { v: {}, m: 'field' },
+};
+const RATE = { trace: .3, zero: .4, pole: .4, line: 1.5, field: .8, frac: .9 };
+let goal = DONE, storyT = 0, cue = -1, held = false, waiting = 0, heard = false, plain = false, lensT = 0;
+
+const board = (...el) => $('board').replaceChildren(...el);
+function line(html) { const d = document.createElement('div'); d.className = 'ln'; d.innerHTML = html; return d; }
+function orbit(k, list) { return line(`<b>${k}</b>&ensp;` + list.map((v, i) => `<span style="animation-delay:${.6 + i * .75}s">${i ? '&nbsp;→&nbsp;' : ''}${v}</span>`).join('')); }
+function asciiSet() {                               // the set as a 1978 line printer would have drawn it
+  let t = ''; for (let j = 0; j < 25; j++) { for (let i = 0; i < 60; i++) { const a = -2.1 + i * 2.75 / 59, b = (12 - j) * .1; let x = 0, y = 0, n = 0; for (; n < 60 && x * x + y * y < 4; n++) { const u = x * x - y * y + a; y = 2 * x * y + b; x = u; } t += n === 60 ? '*' : ' '; } t += '\n'; }
+  return Object.assign(document.createElement('pre'), { textContent: t.split('\n').filter(l => l.trim()).join('\n') });
+}
+function plane() {
+  board(line('')); $('board').innerHTML = `<svg viewBox="-60 -60 120 120"><path d="M-52 0H52M0 52V-52" opacity=".5"/>${[-2, -1, 1, 2].map(n => `<path d="M${n * 20} -2v4M-2 ${n * 20}h4" opacity=".5"/>`).join('')}<text x="43" y="14">2</text><text x="12" y="-38">2i</text><text x="-42" y="14">−2</text><text x="14" y="46">−2i</text><g class="arm"><path d="M0 0H40"/><circle cx="40" r="3"/></g></svg>`;
+}
+const turn = n => { if (!$('board').querySelector('.arm')) plane(); const a = $('board').querySelector('.arm'); a.getBoundingClientRect(); a.style.transform = `rotate(${-90 * (n - 1)}deg)`; };
+function formula() {
+  const f = (a, b) => `<mfrac><mrow><mi>c</mi><mo>−</mo>${a}</mrow><mrow><mi>c</mi><mo>−</mo>${b}</mrow></mfrac>`, sub = x => `<msub><mi>${x}</mi><mi>j</mi></msub>`, d = document.createElement('div'); d.className = 'fm';
+  d.innerHTML = `<math display="block"><mi>z</mi><mo>→</mo><msup><mi>z</mi><mn>2</mn></msup><mo>+</mo><mn>${Math.exp(S.C).toFixed(2)}</mn><mo>·</mo><munderover><mo>∏</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mn>${S.n / 2}</mn></munderover>${f(sub('z'), sub('p'))}</math>`; return d;
+}
+// The whole of f as one line of Python, zeros on top and poles underneath
+function formulaText(max = S.n / 2) {
+  const c = i => `(${S.X[i].toFixed(5)}${S.Y[i] < 0 ? '-' : '+'}${Math.abs(S.Y[i]).toFixed(5)}j)`, L = [];
+  for (let i = 0; i < Math.min(max, S.n / 2); i++) L.push(`(c-${c(2 * i)})/(c-${c(2 * i + 1)})`);
+  return `${Math.exp(S.C)}*` + L.join('*');
+}
+
+function glide(to, time) {                          // move the camera to [x, y, scale]
+  const at = [toNum(cx), toNum(cy), scale]; if (at.every((v, j) => Math.abs(v - to[j]) < 1e-6)) return;
+  if (still || scale < 1e-5) { tw = null; cx = toFix(to[0]); cy = toFix(to[1]); scale = want = to[2]; } else tw = { a: at, b: to, t: 0, d: time }; dirty();
+}
+function aim(time) {
+  if (SCENES[STORY[tour].id].roam && innerWidth < 1000) { const pad = $('lens').offsetWidth + 20, H = innerHeight, R = innerWidth - home.right, k = R / (R - pad); return glide([home.mx + home.s * k * (home.right + pad) / H, home.my - home.s * k * home.lift, home.s * k], time); }   // room for the lens beside the word
+  if (!SCENES[STORY[tour].id].near) return glide([home.x, home.y, home.s], time);
+  const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2, b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a), z = S.s * 1.7; glide([b[0] + z * home.right / innerHeight, b[1] - S.s * .5, z], time);
+}
 function goTour(i) {
-  const fresh = tour < 0; tour = i; forming = 0; morphing = 0; morph = 1; if (dive) setDive(false); flyHome = 0; $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false);
-  const q = STEPS[i], g = { ...DONE, frac: 0, line: 0, iter: 400, ...q.v }; if (fresh) Object.assign(V, { trace: 0, zero: 0, pole: 0, line: 1, field: 0, frac: 0, iter: 400 });
-  tour = i; goal = g; rounds = i === 4 ? 1 : 0; if (i === 4) { V.iter = 1; V.frac = Math.min(V.frac, .001); } else V.iter = 400;
-  $('dock').hidden = true; $('tour').hidden = false; $('tt').textContent = q.t(); $('tp').textContent = q.p(); $('dots').innerHTML = STEPS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
-  $('back').hidden = !i; $('next').textContent = i < STEPS.length - 1 ? 'Next' : 'Dive in'; setHome();
-  let to = [home.x, home.y, home.s];
-  if (q.zoom) { const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2; const b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a); const z = S.s * 1.7; to = [b[0] + z * home.right / innerHeight, b[1] - S.s * .5, z]; }
-  const at = [toNum(cx), toNum(cy), scale]; if (at.some((v, j) => Math.abs(v - to[j]) > 1e-6)) { if (still || scale < 1e-5) { cx = toFix(to[0]); cy = toFix(to[1]); scale = want = to[2]; } else tw = { a: at, b: to, t: 0 }; }
-  Music.go(q.m, 1); dirty();
+  const fresh = tour < 0, ch = STORY[i], q = SCENES[ch.id]; tour = i; forming = 0; morphing = 0; if (dive) setDive(false); flyHome = 0; $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false);
+  if (fresh) { Object.assign(V, DONE); morph = 1; }
+  goal = { ...DONE, ...q.v }; rounds = 0; V.iter = goal.iter; if (q.rounds) { V.iter = 1; V.frac = Math.min(V.frac, .001); }
+  plain = !!q.classic; if (!q.at?.[0] || ch.id !== 'formula') board(); storyT = 0; cue = -1; waiting = 0; lensT = 0; ptr = null;
+  const tools = ch.tools; document.body.classList.toggle('guide', !!tools); document.body.classList.add('tale'); document.body.classList.remove('typing'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); tools?.forEach(t => $(t).classList.add('hot'));
+  $('dock').hidden = !tools; $('tour').hidden = false; $('tt').textContent = ch.t.replace('{n}', (S.n / 2).toLocaleString('en')); $('tp').textContent = said(0);
+  if (fresh) $('dots').innerHTML = STORY.map(() => '<i><b></b></i>').join(''); [...$('dots').children].forEach((d, j) => d.firstChild.style.width = j < i ? '100%' : 0);
+  $('back').disabled = !i; setLens(!!q.big || !!q.roam, !!q.big); setHome(); aim(2.4); Music.go(q.m, 1); Voice.play(ch.id, () => storyT); if (STORY[i + 1]) Voice.load(STORY[i + 1].id); dirty();
 }
-let goal = DONE;
+const said = j => STORY[tour].say[j].split('|')[0];
+function setLens(on, big) {
+  julia = on; $('julia').setAttribute('aria-pressed', on); $('lens').hidden = !on; $('lens').classList.toggle('big', !!big); $('pin').hidden = true; const n = big ? 240 : 132; if ($('jul').width !== n) { $('jul').width = $('jul').height = n; jd = jx.createImageData(n, n); }
+  $('lens').style.top = tour >= 0 && !big ? ((innerHeight > 460 ? $('tour').getBoundingClientRect().bottom : 66) + $('dock').getBoundingClientRect().top - $('lens').offsetWidth) / 2 + 'px' : ''; if (on) lens();
+}
 function stepTour(dt) {
-  let ch = false; for (const k in RATE) if (V[k] !== goal[k]) { const d = still ? 9 : RATE[k] * dt; V[k] += Math.max(-d * 1.6, Math.min(d, goal[k] - V[k])); ch = true; }
-  if (tour === 4 && V.iter < goal.iter) { V.iter = still ? goal.iter : Math.min(goal.iter, V.iter + dt * (1 + V.iter * .45)); ch = true; const n = Math.round(V.iter); if (n !== rounds) { rounds = n; $('tt').textContent = `Ask the Mandelbrot question: ${n} ${n === 1 ? 'round' : 'rounds'}`; } }
+  let ch = false; const id = STORY[tour].id, q = SCENES[id], end = CUES[id];
+  if (V.frac <= 0 || still) { const m = plain ? 0 : 1; if (morph !== m) { morph = m; ch = true; } }
+  const g = plain !== (morph < 1) && !morphing ? { ...goal, frac: 0 } : goal;                         // swap the word and the plain set while neither shows
+  for (const k in RATE) if (V[k] !== g[k]) { const d = still ? 9 : RATE[k] * dt; V[k] += Math.max(-d * 1.6, Math.min(d, g[k] - V[k])); ch = true; }
+  if (q.rounds && V.iter < goal.iter) { V.iter = still ? goal.iter : Math.min(goal.iter, V.iter + dt * (.7 + V.iter * .32)); ch = true; const n = Math.round(V.iter); if (n !== rounds) { rounds = n; $('tt').textContent = `Ask the Mandelbrot question: ${n} ${n === 1 ? 'round' : 'rounds'}`; } }
   if (ch) dirty();
+  if (julia && !held) {
+    lensT += dt; const a = lensT * .33 + 1.1;
+    if (q.big) lens([1.03 * (Math.cos(a) / 2 - Math.cos(2 * a) / 4), 1.03 * (Math.sin(a) / 2 - Math.sin(2 * a) / 4)]);
+    else if (q.roam) { const o = S.outline[Math.floor(lensT * 5) % S.outline.length], n = S.outline[(Math.floor(lensT * 5) + 1) % S.outline.length], f = lensT * 5 % 1, w = Math.hypot(n[0] - o[0], n[1] - o[1]) < S.s * 3 ? f : 0; ptr = [innerWidth / 2 + (o[0] + (n[0] - o[0]) * w - toNum(cx)) / scale * innerHeight / 2, innerHeight / 2 - (o[1] + (n[1] - o[1]) * w - toNum(cy)) / scale * innerHeight / 2]; $('pin').hidden = false; $('pin').style.left = ptr[0] + 'px'; $('pin').style.top = ptr[1] + 'px'; lens(); }
+  }
+  // the clock follows the voice; with no sound, or no recording, it runs by itself and the captions carry the story
+  Music.under(Voice.live && !held); if (held) return; const v = Voice.at;
+  if (v !== null) { if (v > storyT) storyT = v; else if (storyT - v > 1.5) storyT += dt; } else if (waiting < 2 && storyT < .1) waiting += dt; else storyT += dt;
+  while (cue + 1 < end.length - 1 && storyT >= end[cue + 1]) { cue++; $('tp').textContent = said(cue); q.at?.[cue]?.(); }
+  $('dots').children[tour].firstChild.style.width = Math.min(100, storyT / end.at(-1) * 100) + '%';
+  if (storyT > end.at(-1) + .7) tour < STORY.length - 1 ? goTour(tour + 1) : endTour(true);
 }
+function hold(on) { held = on; $('hold').classList.toggle('on', on); $('hold').setAttribute('aria-label', on ? 'Play' : 'Pause'); if (!on) Voice.unlock(); Voice.pause(on); }
 function endTour(diving) {
-  tour = -1; tw = null; Object.assign(V, DONE); $('tour').hidden = true; $('dock').hidden = false; setHome(); try { localStorage.setItem('wordbrot-toured', '1'); } catch {}
-  if (diving) startDive(); else { goHome(true); Music.go('home'); } dirty();
+  if (tour < 0) return; tour = -1; tw = null; plain = false; morph = 1; morphing = 0; hold(false); Voice.stop(); Music.under(false); board(); setLens(false); Object.assign(V, DONE); $('tour').hidden = true; $('dock').hidden = false; document.body.classList.remove('guide', 'tale'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); setHome(); hud = '';
+  if (diving) { if (!dive) startDive(); } else { goHome(true); Music.go('home'); } dirty();
 }
-$('how').onclick = () => { goTour(0); $('next').focus(); }; $('next').onclick = () => tour < STEPS.length - 1 ? goTour(tour + 1) : endTour(true); $('back').onclick = () => goTour(tour - 1); $('skip').onclick = () => endTour(false);
+// the first word, shape or drawing of a visit starts the story; Skip leaves it at one tap
+function made() { document.body.classList.remove('typing'); if (heard || tour >= 0) return; heard = true; Voice.unlock(); goTour(0); }
+$('how').onclick = () => { heard = true; hold(false); goTour(0); $('hold').focus(); }; $('next').onclick = () => { hold(false); tour < STORY.length - 1 ? goTour(tour + 1) : endTour(true); }; $('back').onclick = () => { hold(false); goTour(Math.max(0, tour - 1)); }; $('skip').onclick = () => endTour(false); $('hold').onclick = () => hold(!held);
+// trying a button while it is being explained is fine: the story waits
+$('dock').addEventListener('click', e => { if (tour >= 0 && e.isTrusted && e.target.closest('button') && !e.target.closest('#how')) hold(true); }, true);
 
 // ---------- controls ----------
 const ps = new Map(); let pinch = 0;
@@ -428,39 +500,48 @@ cv.addEventListener('pointermove', e => {
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { ps.delete(e.pointerId); pinch = 0; });
 const push = (k, x = innerWidth / 2, y = innerHeight / 2) => { if (dive || flyHome) stopAuto(); pivot = [x, y]; want = Math.min(home.s * 1.6, Math.max(LIMIT, want * k)); };
 cv.addEventListener('wheel', e => { e.preventDefault(); push(Math.exp(Math.max(-90, Math.min(90, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? .012 : .0034)), e.clientX, e.clientY); }, { passive: false });
-cv.addEventListener('dblclick', e => push(.2, e.clientX, e.clientY));
+// fingers zoom by pinching or with the buttons; a double click zooms only with a mouse
+let byMouse = false; addEventListener('pointerdown', e => byMouse = e.pointerType === 'mouse', true); cv.addEventListener('dblclick', e => { if (byMouse) push(.2, e.clientX, e.clientY); });
+for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, e => e.preventDefault(), { passive: false });       // iPhone page pinch
+document.addEventListener('dblclick', e => { if (!byMouse) e.preventDefault(); }, { passive: false }); document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 addEventListener('keydown', e => {
   if (e.target.matches('input') || document.querySelector('dialog[open]')) return; const s = .16, k = e.key;
   if (k === '+' || k === '=') push(.6); else if (k === '-') push(1.7); else if (k === '0' || k === 'Home') goHome(true);
   else if (e.target === cv && k.startsWith('Arrow')) { stopAuto(); const d = toFix(scale * s); if (k === 'ArrowLeft') cx -= d; if (k === 'ArrowRight') cx += d; if (k === 'ArrowUp') cy += d; if (k === 'ArrowDown') cy -= d; clampView(); dirty(); e.preventDefault(); }
 });
-let tm; $('word').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => setWord($('word').value, false), 260); });
-$('f').addEventListener('submit', e => { e.preventDefault(); clearTimeout(tm); setWord($('word').value, true); $('word').blur(); });
+let tm; $('word').addEventListener('input', () => { document.body.classList.add('typing'); clearTimeout(tm); tm = setTimeout(() => setWord($('word').value, false), 260); });
+$('f').addEventListener('submit', e => { e.preventDefault(); clearTimeout(tm); const v = $('word').value; setWord(v, heard); $('word').blur(); if (v.trim()) made(); });
 $('dive').onclick = () => dive ? stopAuto() : startDive();
 $('home').onclick = () => { goHome(true); Music.go('home', -1); }; $('zin').onclick = () => push(.4); $('zout').onclick = () => push(2.5);
-$('morph').onclick = () => { goHome(false); Object.assign(V, DONE); forming = 0; Music.go('morph', 1); morph = 0; morphing = 1; };
-$('julia').onclick = () => { julia = !julia; $('julia').setAttribute('aria-pressed', julia); $('lens').hidden = !julia; lens(); if (!dive) Music.go(julia ? 'julia' : 'home', julia ? 1 : 0); };
-$('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * WORDS.length)]; while (w === label); let p; do p = Math.floor(Math.random() * PALS.length); while (p === pal || !PALS[p].dark !== !PALS[pal].dark); setPal(p, true); $('word').value = w; setWord(w, true); };
-$('tools').addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { $('word').value = ''; label = ''; build(shapeMask(b.dataset.shape)); } });
+const startMorph = () => { goHome(false); Object.assign(V, DONE); forming = 0; if (tour < 0) Music.go('morph', 1); morph = 0; morphing = 1; }; $('morph').onclick = startMorph;
+$('julia').onclick = () => { setLens(!julia); if (!dive) Music.go(julia ? 'julia' : 'home', julia ? 1 : 0); };
+$('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * WORDS.length)]; while (w === label); let p; do p = Math.floor(Math.random() * PALS.length); while (p === pal || !PALS[p].dark !== !PALS[pal].dark); setPal(p, true); $('word').value = w; setWord(w, heard); made(); };
+$('tools').addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { $('word').value = ''; label = ''; build(shapeMask(b.dataset.shape), heard); made(); } });
 $('bloom').addEventListener('change', () => maskNow && build(maskNow, false));
 PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.dark ? `${p.c[0]} 0 36%,${p.pop} 36% 66%,${p.c[4]} 66%` : `${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%`})`; b.append(d); b.onclick = () => setPal(i, true); $(p.dark ? 'swd' : 'swb').append(b); });
 $('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = (innerHeight <= 460 ? 10 : $('dock').offsetHeight + 28) + 'px'; };
 cv.addEventListener('pointerdown', () => { $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false); });
-let quiet = false; try { quiet = localStorage.getItem('wordbrot-mute') === '1'; } catch {}
+let quiet = false; try { quiet = localStorage.getItem('wordbrot-mute') === '1'; } catch {} Voice.mute(quiet);
 const showSnd = () => $('snd').setAttribute('aria-pressed', Music.live); showSnd(); Music.onchange = showSnd;   // lit only while sound is really playing
-$('snd').onclick = () => { quiet = Music.live; quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-mute', quiet ? '1' : '0'); } catch {} };
-const wake = e => { if (!quiet && !Music.live && !e.target.closest?.('#snd')) try { Music.start(); } catch {} }; for (const n of ['click', 'keydown', 'pointerup', 'touchend']) addEventListener(n, wake, true);
+$('snd').onclick = () => { quiet = Music.live; Voice.mute(quiet); if (!quiet) Voice.unlock(); quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-mute', quiet ? '1' : '0'); } catch {} };
+const wake = e => { if (tour >= 0 && !held) Voice.unlock(); if (!quiet && !Music.live && !e.target.closest?.('#snd')) try { Music.start(); } catch {} }; for (const n of ['click', 'keydown', 'pointerup', 'touchend']) addEventListener(n, wake, true);
 try { $('space').value = localStorage.getItem('wordbrot-space') ?? 1; } catch {} $('space').oninput = () => { dirty(); try { localStorage.setItem('wordbrot-space', $('space').value); } catch {} };
-$('vol').oninput = () => Music.volume(+$('vol').value); document.addEventListener('visibilitychange', () => Music.sleep(document.hidden));
+$('vol').oninput = () => Music.volume(+$('vol').value); document.addEventListener('visibilitychange', () => { Music.sleep(document.hidden); if (tour >= 0) Voice.pause(document.hidden || held); });
+$('formula').onclick = () => {
+  $('fm').replaceChildren(formula()); const n = S.n / 2; $('fx').textContent = formulaText(3) + (n > 3 ? `\n… and ${n - 3} more fractions` : ''); $('fcopy').textContent = 'Copy the whole formula';
+  $('ft').textContent = `This is the only formula behind ${label ? `“${label}”` : 'your shape'}. c is a point on the screen. z starts at 0, and where it never escapes, the picture is dark. Each fraction holds one zero and one pole, and these are the first three:`; $('fd').showModal(); $('fd').scrollTop = 0;
+};
+$('fclose').onclick = () => $('fd').close();
+$('fcopy').onclick = async () => { try { await navigator.clipboard.writeText(formulaText()); $('fcopy').textContent = 'Copied'; } catch { $('fx').textContent = formulaText(); getSelection().selectAllChildren($('fx')); $('fcopy').textContent = 'Selected, now copy it'; } };
 const pc = $('pad').getContext('2d', { willReadFrequently: true }); let pen = null;
 $('draw').onclick = () => $('dd').showModal(); $('cancel').onclick = () => $('dd').close(); $('clr').onclick = () => pc.clearRect(0, 0, 800, 500);
 const padAt = e => { const r = $('pad').getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 800, (e.clientY - r.top) / r.height * 500]; };
 const stroke = (a, b) => { pc.lineWidth = 54; pc.lineCap = 'round'; pc.strokeStyle = PALS[pal].dark ? PALS[pal].pop : '#1c1022'; pc.beginPath(); pc.moveTo(...a); pc.lineTo(b[0] + .01, b[1]); pc.stroke(); };
 $('pad').addEventListener('pointerdown', e => { $('pad').setPointerCapture(e.pointerId); pen = padAt(e); stroke(pen, pen); });
 $('pad').addEventListener('pointermove', e => { if (pen) { const p = padAt(e); stroke(pen, p); pen = p; } }); $('pad').addEventListener('pointerup', () => pen = null);
-$('use').onclick = () => { const c = document.createElement('canvas'); c.width = 860; c.height = 560; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage($('pad'), 30, 30); if (build(grab(x, c, 230))) { $('word').value = ''; label = ''; $('dd').close(); } };
+$('use').onclick = () => { const c = document.createElement('canvas'); c.width = 860; c.height = 560; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage($('pad'), 30, 30); if (build(grab(x, c, 230), heard)) { $('word').value = ''; label = ''; $('dd').close(); made(); } };
 function toast(m, ms = 3500) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, ms); }
-function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && (tour >= 0 || Math.abs(scale / home.s - 1) < .01); if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (tour >= 0) { tw = null; goTour(tour); } else if (at) goHome(false); } dirty(); }
+function resize() { const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (cv.width === w && cv.height === h) return; const at = home && (Math.abs(scale / home.s - 1) < .01); if (rd) rd.setSize(w, h, false); if (S) { setHome(); if (tour >= 0) { tw = null; if (!dive) { aim(.01); } setLens(julia, $('lens').classList.contains('big')); } else if (at) goHome(false); } dirty(); }
 addEventListener('resize', resize);
 cv.addEventListener('webglcontextrestored', () => { anchor = null; dirty(); });
 addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && h.toUpperCase() !== label.toUpperCase()) { $('word').value = h.toUpperCase(); setWord(h.toUpperCase(), true); } });
@@ -469,9 +550,9 @@ async function start(d) {
   if (gl) initGL(); resize(); let look = ''; try { look = localStorage.getItem('wordbrot-look'); } catch {} setPal(d.pal ?? Math.max(0, PALS.findIndex(p => p.name === look)));
   let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
   await Promise.race([document.fonts.load("100px 'Titan One'"), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
-  const w = d.word || h.toUpperCase() || 'HELLO'; if (d.bloom) $('bloom').value = d.bloom; $('word').value = w; setWord(w, false); let seen = !!d.word; try { seen ||= !!localStorage.getItem('wordbrot-toured'); } catch {} if (!seen) goTour(0); else if (!d.word && !still) forming = 1e-6; requestAnimationFrame(tick);
+  const w = d.word || h.toUpperCase() || 'HELLO'; if (d.bloom) $('bloom').value = d.bloom; $('word').value = w; setWord(w, false); document.body.classList.add('typing'); Voice.load(STORY[0].id); if (!still) forming = 1e-6; requestAnimationFrame(tick);
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ word: label, pal, bloom: $('bloom').value }));
 if (hot?.ready) hot.ready(d => start(d || {})); else start(hot?.data ?? {});
-window.wordbrot = { goTour, endTour, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, tiles: tiles && [tiles.i, tiles.length], max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
+window.wordbrot = { goTour, endTour, formulaText, get story() { return { tour, id: STORY[tour]?.id, t: storyT, cue, held, voice: Voice.at, live: Voice.live }; }, skipTo(t) { storyT = t; }, V, setWord,  get s() { return { vel, beat, spaceMs, clock, scale, mode, q, tiles: tiles && [tiles.i, tiles.length], max: anchor?.max, len: anchor?.len, on: !!anchor?.on, mu: anchor?.mu, morph, dive: !!dive, n: S?.n }; }, startDive, findTarget, aim(t, sc) { dive = t.refine(FP); cx = t.cx; cy = t.cy; scale = want = sc; dive = null; anchor = null; dirty(); }, get S() { return S; }, setPal, move(x, y, sc) { cx = toFix(x); cy = toFix(y); scale = want = sc; dirty(); }, nudge(u, v) { cx += toFix(u * scale); cy += toFix(v * scale); dirty(); } };
 }

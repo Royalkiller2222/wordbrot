@@ -2,7 +2,9 @@
 
 **[Open Wordbrot in your browser](https://royalkiller2222.github.io/wordbrot/)** (works on phones and computers)
 
-Turns any word, emoji or drawing into a Mandelbrot fractal you can zoom into, with a step-by-step tour of how it forms and calm music generated live in the browser.
+Turns any word, emoji or drawing into a Mandelbrot fractal you can zoom into, with calm music generated live in the browser.
+
+Type a word and press **Go**. A spoken story starts by itself: a little history, how your word forms, and what every button does. **Skip story** leaves it, and **Story** plays it again.
 
 ## Run it yourself
 
@@ -20,13 +22,17 @@ The Mandelbrot set asks whether `z → z² + k` stays small, with `k` being the 
 
 Every view is recalculated from that formula. Deep views follow a high-precision reference orbit (perturbation theory), down to a zoom of about 10^280.
 
+Each word really is one formula: `z → z² + f(c)`. The **Formula** button shows it and copies the whole of `f` as one line of Python that draws the same word.
+
 ## Look
 
 Dark by default, with five dark palettes and five bright ones under **Tune**, where the **Space** slider also sets how strong the nebula, stars and colour waves are. Your choices are remembered. With reduced motion turned on in your system, the space background stays still.
 
 ## Sound
 
-Browsers only allow sound after a tap or key press, so the music starts on your first one. On iPhones that support it, the music also plays with the silent switch on. The speaker button turns it off, and that is remembered.
+Browsers only allow sound after a tap or key press, so the music starts on your first one. On iPhones that support it, sound also plays with the silent switch on. The speaker button turns the music and the voice off, and that is remembered. The story then runs with captions only.
+
+The narrator is an AI voice (Google Gemini text-to-speech, voice "Sulafat"), recorded in advance. The page never contacts Google for speech. To change the script, edit `story.js` and record it again with `tools/voice.py`, which explains itself at the top.
 
 ## Files
 
@@ -34,9 +40,12 @@ Browsers only allow sound after a tap or key press, so the music starts on your 
 | --- | --- |
 | `index.html` | Page, styles and controls |
 | `fractal.js` | Outline tracing, the function `f`, high-precision arithmetic and dive targets |
-| `app.js` | Three.js renderer and shaders, zooming, the tour and controls |
+| `app.js` | Three.js renderer and shaders, zooming, the story's scenes and controls |
 | `space.js` | Nebula, stars, light streaks and colour waves, animated over the stored fractal |
 | `music.js` | Generative music with Web Audio |
+| `story.js` | What the narrator says, chapter by chapter |
+| `cues.js` | When each caption starts (written by `tools/voice.py`) |
+| `voice.js`, `voice/` | Narration player and recordings |
 
 ## Background
 

@@ -15,13 +15,13 @@ const Music = (() => {
     dive:   { r: 43, ch: [[0, 7, 15, 17, 22], [-4, 8, 12, 15, 22], [3, 10, 15, 17, 26], [-2, 5, 14, 17, 24]], b: [24, 27, 29, 31, 34, 36, 39], gap: 1.7, cut: 640, air: 1.3, sub: 1.2 },
     julia:  { r: 54, ch: [[0, 7, 11, 14], [-5, 2, 9, 14]], b: [24, 30, 31, 35, 38, 43], gap: 1.2, cut: 1700, air: .4, sub: .4 },
   };
-  let C, master, wet, lp, air, sub, analyser, mood = 'home', chord = 0, shift = 0, voices = [], timers = [], on = false, vol = .7, open = 0, wave, avg = .03, begun = false, told = false, tell = () => {};
+  let C, master, duck, wet, lp, air, sub, analyser, mood = 'home', chord = 0, shift = 0, voices = [], timers = [], on = false, vol = .7, open = 0, wave, avg = .03, begun = false, low = false, told = false, tell = () => {};
   const live = () => on && !!C && C.state === 'running';
   const hz = m => 440 * 2 ** ((m - 69) / 12), pick = a => a[Math.floor(Math.random() * a.length)];
   function init() {
     C = new (window.AudioContext || window.webkitAudioContext)();
-    master = C.createGain(); master.gain.value = 0; const comp = C.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 5;
-    analyser = C.createAnalyser(); master.connect(comp);
+    master = C.createGain(); master.gain.value = 0; duck = C.createGain(); duck.gain.value = low ? .3 : 1; const comp = C.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 5;
+    analyser = C.createAnalyser(); master.connect(duck); duck.connect(comp);
     // small speakers lose everything low, so phones get more of the upper notes; a limiter keeps the extra level clean
     const small = matchMedia('(pointer: coarse)').matches, lift = C.createBiquadFilter(), gain = C.createGain(), lim = C.createDynamicsCompressor();
     lift.type = 'highshelf'; lift.frequency.value = 500; lift.gain.value = small ? 5 : 0; gain.gain.value = small ? 1.5 : 1;
@@ -65,6 +65,8 @@ const Music = (() => {
     // safe to call on every tap: it asks again if an earlier tap was refused
     start() { if (live()) return; session('playback'); if (!C) init(); on = true; master.gain.setTargetAtTime(vol, C.currentTime, .6); if (C.state !== 'running') C.resume().then(kick, () => {}); kick(); },
     stop() { if (!on) return; on = false; kick(); session('auto'); timers.forEach(clearTimeout); master.gain.setTargetAtTime(0, C.currentTime, .4); setTimeout(() => { if (!on) C.suspend(); }, 2200); },
+    // step back while someone is talking
+    under(u) { if (u === low) return; low = u; if (C) duck.gain.setTargetAtTime(u ? .3 : 1, C.currentTime, u ? .25 : .9); },
     volume(v) { vol = v; if (on) master.gain.setTargetAtTime(v, C.currentTime, .2); },
     // a new action: change harmony and mark it with a short run of bells (dir 1 rises, -1 falls)
     go(m, dir = 0) { if (m === mood && !dir) return; mood = m; if (m !== 'dive') { shift = 0; open = 0; } if (live()) { enter(); if (dir) run(dir); } },

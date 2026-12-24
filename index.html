@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Wordbrot</title>
-<meta name="claude:search" content="Wordbrot is a fractal toy that turns any word, emoji or drawing into a Mandelbrot set. Type a word and its outline becomes a mathematically exact fractal; scroll, pinch or press Dive to zoom in almost without end. Dark by default, with chunky letters edged in glowing teal, blue and violet over drifting nebula clouds and stars that streak past as you zoom, plus bright palettes, a live Julia set lens, a step-by-step tour of how the word forms, calm generative music and a morph from the classic Mandelbrot. Also: Mandelbrot word generator, fractal text, infinite zoom.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="Wordbrot is a fractal toy that turns any word, emoji or drawing into a Mandelbrot set. Type a word and its outline becomes a mathematically exact fractal; scroll, pinch or press Dive to zoom in almost without end. Dark by default, with chunky letters edged in glowing teal, blue and violet over drifting nebula clouds and stars that streak past as you zoom, plus bright palettes, a live Julia set lens, a narrated story of the Mandelbrot set and of how the word forms, the real formula to copy, calm generative music and a morph from the classic Mandelbrot. Also: Mandelbrot word generator, fractal text, infinite zoom.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" id="tc" content="#080d20">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Titan+One&display=swap">
 <style>
@@ -14,6 +14,8 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden}
+/* only the picture zooms, never the page: no double tap or pinch zoom on the controls */
+html{touch-action:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}body,button,header,#dock{touch-action:none}dialog,#tune,#tour,#fx{touch-action:pan-y}header,#dock,#tour,#tune{-webkit-user-select:none;user-select:none}#word{-webkit-user-select:text;user-select:text}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #view:active{cursor:grabbing}
 button,input{font:inherit;color:inherit}
@@ -25,11 +27,11 @@ button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke
 #snd[aria-pressed=false] .w{display:none}#snd[aria-pressed=true] .x{display:none}
 #tour,#tune{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,calc(100% - 24px));background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--edge);padding:18px 20px 16px}
 #tour h2{font:400 clamp(22px,4vw,30px)/1.05 'Titan One',Rubik,sans-serif;margin:0 0 6px}
-#tour p{margin:0;font-weight:400;font-size:17px;max-width:66ch;min-height:4.2em}
-#tour .row{margin-top:10px}
-#dots{display:flex;gap:7px;flex:1}#dots i{width:10px;height:10px;border-radius:50%;border:2px solid var(--solid)}#dots i.on{background:var(--solid)}
-#tour button,#tune button{border:2px solid var(--line);background:var(--key);color:var(--keyt)}#tour #next{border-color:var(--solid);background:var(--solid);color:var(--solidt);padding:0 22px;font-weight:700}
-#tour #skip{border-color:transparent;background:none;color:inherit}
+#tour p{margin:0;font-weight:400;font-size:18px;max-width:66ch;min-height:4.2em}
+#tour .row{margin-top:8px}.sp{flex:1}
+#dots{display:flex;gap:3px;margin-bottom:12px}#dots i{flex:1;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 20%,var(--paper));overflow:hidden}#dots b{display:block;height:100%;width:0;background:var(--solid)}
+#tour button,#tune button{border:2px solid var(--line);background:var(--key);color:var(--keyt)}#tour .row button{padding:0;width:52px}#tour #hold{border-color:var(--solid);background:var(--solid);color:var(--solidt)}#hold .pl,#hold.on .pa{display:none}#hold.on .pl{display:inline;fill:currentColor}
+#tour .row #skip{width:auto;padding:0 16px}
 #tune{width:min(350px,calc(100% - 24px));bottom:176px;display:grid;gap:12px;padding:16px 18px}
 #tune .row{justify-content:space-between}#tune .set{display:grid;gap:4px}#tune .sw[aria-pressed=true]{background:var(--pop);color:var(--on)}#tune label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:12px}#tune input{width:100%;min-width:130px}
 header{position:fixed;left:16px;top:14px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
@@ -38,13 +40,15 @@ h1{white-space:nowrap;flex:none;font:400 26px/1 'Titan One',Rubik,sans-serif;mar
 #mag{color:var(--num);font:400 24px/1.05 'Titan One',Rubik,sans-serif;font-variant-numeric:tabular-nums;display:block}
 #mag sup{font-size:.62em;line-height:0}
 #fact{font-size:14px;line-height:1.3;display:block;margin-top:3px}
-#dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(1000px,calc(100% - 24px));background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--edge);padding:12px;display:grid;gap:10px}
+#dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(1230px,calc(100% - 24px));background:var(--paper);border-radius:24px;box-shadow:0 6px 0 var(--edge);padding:12px;display:grid;gap:10px}
 .row{display:flex;gap:8px;align-items:center}
 form{flex:1;display:flex}
 #word{flex:1;width:100%;height:54px;border:3px solid var(--line);border-radius:16px;background:var(--field);color:var(--keyt);padding:0 16px;font:400 25px 'Titan One',Rubik,sans-serif}
 #dive{background:var(--solid);color:var(--solidt);height:54px;padding:0 20px;font-weight:700;font-size:18px;border-radius:16px}
 #dive[aria-pressed=true]{background:var(--ground);color:var(--ink);box-shadow:inset 0 0 0 3px var(--solid)}
-.tools{overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px 4px}
+.tools{flex-wrap:wrap;justify-content:center}
+#go{display:none;border:0;background:var(--solid);color:var(--solidt);height:54px;padding:0 24px;font-weight:700;font-size:20px;border-radius:16px}
+.typing #go{display:inline-flex}.typing #dive{display:none}
 .tools button{background:var(--key);color:var(--keyt);border:2px solid var(--line);flex:none;padding:0 12px}
 @media(hover:hover){.tools button:hover{background:var(--pop);color:var(--on)}}
 .tools button[aria-pressed=true],.sw[aria-pressed=true]{background:var(--pop);color:var(--on)}
@@ -57,6 +61,18 @@ input[type=range]{accent-color:var(--solid);width:112px;height:44px;margin:0}
 #lens{position:fixed;right:16px;top:98px;width:132px;pointer-events:none;text-align:center}
 #lens canvas{width:132px;height:132px;border-radius:50%;border:4px solid var(--line);display:block;background:var(--ground)}
 #lens span{display:inline-block;margin-top:-10px;position:relative;background:var(--paper);border-radius:10px;padding:3px 10px;font-size:13px}
+#lens.big{right:auto;left:50%;top:92px;width:min(300px,calc(100vh - 420px));min-width:170px;transform:translateX(-50%)}#lens.big canvas{width:100%;height:auto;aspect-ratio:1;border:0;box-shadow:0 0 60px var(--edge)}.guide #lens span{display:none}#lens.big span{display:none}
+#pin{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border:3px solid var(--pop);border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px var(--ground)}
+#board{position:fixed;left:50%;top:92px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));pointer-events:none;text-align:center;font-size:clamp(17px,4.6vw,26px)}
+#board>*{margin:0 auto;animation:pop .7s both}@keyframes pop{from{opacity:0;transform:translateY(10px)}}
+#board pre{font:700 min(2.25vw,11px)/1 ui-monospace,Menlo,Consolas,monospace;color:var(--pop);background:var(--paper);width:max-content;padding:12px;border-radius:16px;text-align:left}
+#board .ln{background:var(--paper);border-radius:14px;padding:8px 14px;margin:0 auto 8px;width:max-content;max-width:100%}#board .ln+.ln{font-size:.82em}#board .ln b{color:var(--pop)}#board .ln span{animation:pop .4s both;display:inline-block}
+#board svg{width:min(300px,70vw,calc(100vh - 400px));min-width:150px;display:block;background:var(--paper);border-radius:24px;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round}#board svg text{fill:var(--ink);stroke:none;font:500 11px Rubik,sans-serif;text-anchor:middle}
+#board .arm{stroke:var(--pop);stroke-width:4;transition:transform 1.6s cubic-bezier(.5,0,.3,1);transform-origin:0 0}#board .arm circle{fill:var(--pop)}
+math{font-size:1.15em}.fm{background:var(--paper);border-radius:16px;padding:14px 18px;width:max-content;max-width:100%}
+#fm{overflow-x:auto;text-align:center;font-size:clamp(17px,4.8vw,24px);margin:0 0 12px}#fx{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow-y:auto;background:var(--field);color:var(--keyt);border:2px solid var(--line);border-radius:14px;padding:12px;margin:0;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.tale #depth{visibility:hidden}.guide #tour{top:76px;bottom:auto}.guide #tour p{min-height:3em}.guide #dock button,.guide #word{opacity:.38}.guide .hot{opacity:1!important;animation:hot 1.3s infinite alternate}@keyframes hot{to{box-shadow:0 0 0 3px var(--pop),0 0 22px var(--pop)}}
+@media(min-width:1000px) and (min-height:461px){#board:has(.ln){left:24px;transform:none;text-align:left;width:auto}#board .ln{margin-left:0}#board:has(.fm){top:12px}#board .fm{padding:8px 18px}}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:92px;transform:translateX(-50%);background:var(--paper);padding:11px 18px;border-radius:14px;box-shadow:0 4px 0 var(--edge);max-width:calc(100% - 32px);text-align:center}
 dialog{border:0;border-radius:24px;background:var(--paper);color:var(--ink);padding:20px;width:min(600px,calc(100% - 24px));box-shadow:0 8px 0 var(--edge)}
@@ -68,47 +84,61 @@ dialog .row{margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
 dialog button{background:var(--key);color:var(--keyt);border:2px solid var(--line)}
 dialog button.go{border-color:var(--solid);background:var(--solid);color:var(--solidt)}
 a{color:inherit}
-@media(max-width:560px){#dive{padding:0 14px}#dive span{display:none}#dive{width:58px}h1{font-size:19px;padding:14px 12px}#mag{font-size:20px}#fact{font-size:13px}#lens{width:104px;top:104px}#lens canvas{width:104px;height:104px}#dock{bottom:10px}}
-@media(max-width:360px){h1{font-size:16px;padding:16px 10px}#left{gap:6px}header{left:10px;right:10px;gap:6px}#depth{padding:8px 10px}#dots{visibility:hidden}#tour{padding:14px 16px}#tour p{font-size:16px}}
-@media(max-height:460px){#lens{display:none}#dock{padding:8px;gap:6px}
-#tour{left:auto;right:12px;top:10px;bottom:16px;transform:none;width:min(46%,420px);overflow-y:auto;display:flex;flex-direction:column;justify-content:space-between;padding:14px 16px}#tour p{font-size:16px;min-height:0}#tour h2{font-size:22px}#dots{display:none}#tour .row{justify-content:flex-end}
-body:has(#tour:not([hidden])) #depth{visibility:hidden}
+@media(max-width:760px),(max-height:460px){.gap{display:none}.tools{display:grid;grid-template-columns:repeat(20,1fr);gap:6px}.tools .ic{grid-column:span 4;width:auto;height:44px}
+.tools .lb{grid-column:span 5;flex-direction:column;gap:2px;padding:5px 0;height:54px;font-size:13px;line-height:1.1}.tools .lb svg{width:20px;height:20px}#surprise span{font-size:0}#surprise span::after{content:"Surprise";font-size:13px}
+#how,#morph,#julia,#surprise{order:1}#formula,#draw,#tuneb{order:2}#home{order:2}.tools #home{grid-column:span 5;height:54px}#heart,#cat,#star,#zin,#zout{order:3}}
+@media(max-width:560px){#dive{padding:0 14px}#dive span{display:none}#dive{width:58px}h1{font-size:19px;padding:14px 12px}#mag{font-size:20px}#fact{font-size:13px}#lens{width:104px;top:104px}#lens canvas{width:104px;height:104px}#dock{bottom:10px;padding:10px;gap:8px}#tour{bottom:10px;padding:14px 16px 12px}#tour p{font-size:17px;min-height:5.6em}.guide #tour p{min-height:4.2em}}
+@media(max-width:360px){h1{font-size:16px;padding:16px 10px}#left{gap:6px}header{left:10px;right:10px;gap:6px}#depth{padding:8px 10px}#tour{padding:12px 14px}#tour p{font-size:16px}.tools .lb,#surprise span::after{font-size:12px}}
+@media(max-height:460px){#dock{padding:8px;gap:6px}#word,#dive,#go{height:44px;font-size:20px}.tools{grid-template-columns:repeat(13,1fr)}.tools .lb,.tools .ic,.tools #home{grid-column:span 1;height:44px;font-size:11px;padding:2px 0}#surprise span::after{font-size:11px}#julia span{font-size:0}#julia span::after{content:"Lens";font-size:11px}.tools .lb svg{width:17px;height:17px}
+#tour,.guide #tour{left:auto;right:12px;top:10px;bottom:12px;transform:none;width:min(46%,420px);overflow-y:auto;display:flex;flex-direction:column;padding:12px 16px}#tour p{font-size:16px;min-height:0!important;flex:1}#tour h2{font-size:21px}
+body:has(#tour:not([hidden])) #depth{visibility:hidden}#lens{top:70px}
+body:has(#tour:not([hidden])) #board,body:has(#tour:not([hidden])) #lens.big{left:27%;top:72px;width:50%}#lens.big{width:min(230px,48%)!important}#board svg{width:min(230px,calc(100vh - 100px))}#board pre{font-size:min(1.4vw,8px)}#board{font-size:15px}
+.guide #dock{left:12px;transform:none;width:calc(100% - min(46%,420px) - 36px)}.guide .tools{grid-template-columns:repeat(7,1fr);gap:4px}.guide .tools .lb,.guide .tools .ic,.guide .tools #home{height:38px;font-size:10px}.guide #word,.guide #dive{height:38px}.guide #lens{right:calc(min(46%,420px) + 26px);width:88px}.guide #lens canvas{width:88px;height:88px}
 #tune{left:12px;transform:none;max-height:calc(100% - 20px);overflow-y:auto;gap:4px;padding:10px 16px;z-index:2}}
+@media(max-height:620px) and (min-height:461px) and (max-width:760px){.guide .tools .lb,.guide .tools #home{height:42px;font-size:11px;padding:3px 0;gap:0}.guide .tools .ic{height:34px}.guide .tools .lb svg{width:17px;height:17px}.guide #surprise span::after{font-size:11px}.guide #word,.guide #dive{height:42px}.guide #dock{gap:6px;padding:8px}.guide #tour{padding:10px 14px 9px;top:70px}.guide #tour p{font-size:15px;min-height:3.9em}.guide #tour button{height:40px}.guide #lens{width:84px}.guide #lens canvas{width:84px;height:84px}}
+@media(prefers-reduced-motion:reduce){.hot,#board *{animation:none!important;transition:none!important}.hot{box-shadow:0 0 0 3px var(--pop)}}
 </style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Fractal view. Drag to move, scroll or pinch to zoom, plus and minus keys to zoom."></canvas>
-<header><div id="left"><h1>Wordbrot</h1><button id="snd" aria-pressed="true" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.200 6.300a8 8 0 0 1 0 11.400"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button></div><div id="depth"><span id="mag">1×</span><span id="fact"></span></div></header>
+<header><div id="left"><h1>Wordbrot</h1><button id="snd" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.200 4.200 0 0 1 0 6M18.200 6.300a8 8 0 0 1 0 11.400"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button></div><div id="depth"><span id="mag">1×</span><span id="fact"></span></div></header>
 <div id="lens" hidden><canvas id="jul" width="132" height="132"></canvas><span>Julia set here</span></div>
+<i id="pin" hidden></i>
+<div id="board" aria-hidden="true"></div>
 <div id="toast" role="status" hidden></div>
 <div id="dock">
-  <div class="row"><form id="f"><input id="word" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your word" placeholder="Type a word"></form>
+  <div class="row"><form id="f"><input id="word" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your word" placeholder="Type a word"></form><button id="go" type="submit" form="f">Go</button>
   <button id="dive" aria-pressed="false" aria-label="Dive"><svg viewBox="0 0 24 24"><path d="M12 3v15M5 12l7 7 7-7"/></svg><span>Dive</span></button></div>
   <div class="row tools" id="tools">
     <button id="home" class="ic" aria-label="Back to the whole word"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v9h12v-9"/></svg></button>
     <button id="zin" class="ic" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="zout" class="ic" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <span class="gap"></span>
-    <button id="how">How it forms</button><button id="morph">Morph</button><button id="julia" aria-pressed="false">Julia lens</button><button id="surprise">Surprise me</button>
+    <button id="how" class="lb"><svg viewBox="0 0 24 24"><path d="M5 4.500h9a4 4 0 0 1 4 4V20H9a4 4 0 0 1-4-4zM9 9l5 3-5 3z"/></svg><span>Story</span></button><button id="morph" class="lb"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M14 7h6v10h-6"/></svg><span>Morph</span></button><button id="julia" class="lb" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M10.500 13a2.500 2.500 0 1 1 2.500-2.500"/></svg><span>Julia lens</span></button><button id="surprise" class="lb"><svg viewBox="0 0 24 24"><path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v5M16.500 18.500h5"/></svg><span>Surprise me</span></button><button id="formula" class="lb"><svg viewBox="0 0 24 24"><path d="M16 5c-3-1.500-4.500 0-5 3L9.500 17c-.500 3-2 3.500-4 2.500M7.500 11h7M16 14l4 5M20 14l-4 5"/></svg><span>Formula</span></button>
     <span class="gap"></span>
-    <button class="ic" data-shape="heart" aria-label="Heart"><svg viewBox="0 0 24 24"><path d="M12 20S3 14 3 8.500A4.600 4.600 0 0 1 12 7a4.600 4.600 0 0 1 9 1.500C21 14 12 20 12 20z"/></svg></button>
-    <button class="ic" data-shape="cat" aria-label="Cat"><svg viewBox="0 0 24 24"><path d="M4 4l4 3h8l4-3v10a8 7 0 0 1-16 0z"/></svg></button>
-    <button class="ic" data-shape="star" aria-label="Star"><svg viewBox="0 0 24 24"><path d="M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300-5.600-3.200-5.600 3.200 1.300-6.300L3 9.600l6.300-.700z"/></svg></button>
-    <button id="draw">Draw</button>
-    <span class="gap"></span><button id="tuneb" aria-expanded="false">Tune</button>
+    <button id="heart" class="ic" data-shape="heart" aria-label="Heart"><svg viewBox="0 0 24 24"><path d="M12 20S3 14 3 8.500A4.600 4.600 0 0 1 12 7a4.600 4.600 0 0 1 9 1.500C21 14 12 20 12 20z"/></svg></button>
+    <button id="cat" class="ic" data-shape="cat" aria-label="Cat"><svg viewBox="0 0 24 24"><path d="M4 4l4 3h8l4-3v10a8 7 0 0 1-16 0z"/></svg></button>
+    <button id="star" class="ic" data-shape="star" aria-label="Star"><svg viewBox="0 0 24 24"><path d="M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300-5.600-3.200-5.600 3.200 1.300-6.300L3 9.600l6.300-.700z"/></svg></button>
+    <button id="draw" class="lb"><svg viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/></svg><span>Draw</span></button>
+    <span class="gap"></span><button id="tuneb" class="lb" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.300"/><circle cx="8.500" cy="17" r="2.300"/></svg><span>Tune</span></button>
   </div>
 </div>
 <dialog id="dd" aria-label="Draw a shape"><h2>Draw anything</h2><p>Use chunky strokes. Your drawing becomes the fractal.</p><canvas id="pad" width="800" height="500"></canvas>
 <div class="row"><button id="clr">Clear</button><button id="cancel">Cancel</button><button id="use" class="go">Fractalize it</button></div></dialog>
+<dialog id="fd" aria-label="The formula"><h2>One formula, one word</h2><div id="fm"></div><p id="ft"></p><pre id="fx" tabindex="0"></pre>
+<div class="row"><button id="fclose">Close</button><button id="fcopy" class="go">Copy the whole formula</button></div></dialog>
 <div id="tune" hidden><div class="set">Dark<div class="row" id="swd"></div></div><div class="set">Bright<div class="row" id="swb"></div></div>
 <label>Space <input id="space" type="range" min="0" max="1" step=".05" value="1"></label>
 <label>Bloom size <input id="bloom" type="range" min="0" max="100" value="55"></label>
 <label>Dive speed <input id="speed" type="range" min="1" max="6" step=".5" value="2"></label>
 <label>Music <input id="vol" type="range" min="0" max="1" step=".05" value=".7"></label></div>
-<section id="tour" hidden aria-label="How it forms"><div aria-live="polite"><h2 id="tt"></h2><p id="tp"></p></div>
-<div class="row"><div id="dots" aria-hidden="true"></div><button id="skip">Skip</button><button id="back">Back</button><button id="next">Next</button></div></section>
+<section id="tour" hidden aria-label="The story of your word"><div id="dots" aria-hidden="true"></div><h2 id="tt"></h2><p id="tp" aria-live="polite"></p>
+<div class="row"><button id="skip">Skip story</button><span class="sp"></span><button id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><button id="hold" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="pa" d="M9 6v12M15 6v12"/><path class="pl" d="M8 5.500l10 6.500-10 6.500z"/></svg></button><button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button></div></section>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
 <script src="music.js"></script>
+<script src="story.js"></script>
+<script src="cues.js"></script>
+<script src="voice.js"></script>
 <script src="fractal.js"></script>
 <script src="space.js"></script>
 <script src="app.js"></script>
