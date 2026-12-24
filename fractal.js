@@ -243,3 +243,10 @@ function rimNear(S, x, y, s) {
   }
   return best;
 }
+
+// The zero to look at up close (its pole is the next one): on a flat, open stretch of edge near the top middle of the word
+function nearZero(S) {
+  if (S.near !== undefined) return S.near; const [x0, , x1, y1] = S.box, m = (x0 + x1) / 2, up = i => (S.Y[i + 1] - S.Y[i]) / Math.hypot(S.X[i + 1] - S.X[i], S.Y[i + 1] - S.Y[i]); let b = 1e9;
+  for (let i = 0; i < S.n; i += 2) { let c = Math.abs(S.X[i] - m) + 2 * (y1 - S.Y[i]) + 2 * (1 - up(i)), k = 0; for (let j = 0; j < S.n; j += 2) if (j !== i && Math.hypot(S.X[i] - S.X[j], S.Y[i] - S.Y[j]) < 2.4 * S.s) { k++; c += .5 * (1 - up(j)); } c += Math.max(0, 4 - k) * .3; if (c < b) { b = c; S.near = i; } }
+  return S.near;
+}

@@ -19,7 +19,7 @@ const WORDS = ['HELLO', 'INFINITY', 'WOW', 'CHAOS', 'BOO!', 'DEEPER', 'PIZZA', '
 let S, maskNow, pal = 0, home, cx = 0n, cy = 0n, scale = 1, want = 1, anchor = null, morph = 1, morphing = 0, dive = null, lure = null, julia = false, label = 'HELLO';
 
 // what the forming sequence shows right now: outline, zeros, poles, height map, fractal, rounds of z²+k
-const DONE = { trace: 0, zero: 0, pole: 0, line: 1, field: 0, frac: 1, iter: 400 }, V = { ...DONE };
+const DONE = { trace: 0, zero: 0, pole: 0, line: 1, field: 0, land: 0, frac: 1, iter: 400 }, V = { ...DONE };
 let forming = 0, tour = -1, tw = null, rounds = 0;
 
 // ---------- Three.js renderer ----------
@@ -106,6 +106,53 @@ void main(){
   vec4 c=vec4(0);for(int j=0;j<uAA;j++)for(int i=0;i<uAA;i++){vec2 q=gl_FragCoord.xy+(vec2(i,j)+.5)/float(uAA)-.5,uv=(2.*q-uRes)/uRes.y;
     vec4 s=vec4(uPal[0],1);if(uFrac<1.&&uField>0.)s=mix(s,terrain(uv),uField);if(uFrac>0.)s=mix(s,shade(uv),uFrac);c+=vec4(s.rgb*s.rgb,s.a);}
   c/=float(uAA*uAA);o=vec4(sqrt(c.rgb),c.a);}`;
+// The landscape: the height of a point is how big f is there. Tilt 0 is straight from above and lines up with the flat picture.
+const HEAD3D = FS.slice(0, FS.indexOf('vec3 ramp(')).replace('out vec4 o;', '') + `uniform vec4 uBox,uFar;uniform vec3 uShow,uSky;uniform vec2 uPiv;uniform float uTilt,uAmp,uPeak,uAsp,uAll;`;
+const LAND_VS = HEAD3D + `in vec3 position;out vec2 vC;out float vF;
+// most of the grid lies on the word (uBox), a wide rim of it reaches out past the screen (uFar)
+vec2 spread(vec2 t){vec2 i=clamp((t-.08)/.84,0.,1.),lo=clamp(t/.08,0.,1.),hi=clamp((t-.92)/.08,0.,1.);return mix(mix(uFar.xy,uBox.xy,lo),mix(uBox.zw,uFar.zw,hi),step(.5,t))+mix(vec2(0),i*(uBox.zw-uBox.xy),1.-step(.5,t))+step(.5,t)*(i-1.)*(uBox.zw-uBox.xy);}
+void main(){vC=spread(position.xy);vec2 k,dk;field(vC,k,dk);float u=(log(max(length(k),1e-6))+.2)/2.35,a=abs(u),h=sign(u)*(a<1.?a:1.+uPeak*(1.-exp(-(a-1.)/uPeak)))*uAmp;
+vec2 p=(vC-uC)/uScale-uPiv;vF=1.-smoothstep(.7,2.4,p.y)*min(1.,uTilt*1.5);float s=sin(uTilt),c=cos(uTilt),y=p.y*c+h*s,z=h*c*uTilt-p.y*s,w=1.-z/3.4;gl_Position=vec4((vec2(p.x,y)+uPiv*w)/vec2(uAsp,1),0,w);}`;
+const LAND_FS = HEAD3D + `in vec2 vC;in float vF;out vec4 o;
+void main(){vec2 k,dk;field(vC,k,dk);float l=log(max(length(k),1e-6)),u=(l+.2)/2.35;vec2 g=dv(dk,k);g=vec2(g.x,-g.y)*uScale*uAmp/2.35*(abs(u)<1.?1.:exp(-(abs(u)-1.)/uPeak));
+vec3 n=normalize(vec3(-g,.55)),c=mix(uTer[0],uTer[1],smoothstep(-.75,.75,u));float li=max(dot(n,normalize(vec3(-.5,.62,.75))),0.),edge=exp(-u*u*18.);
+c*=.42+.75*li;c+=uShow.x*.22*uTer[0]*smoothstep(0.,-.8,u)+uShow.y*.22*uTer[1]*smoothstep(0.,.8,u);c=mix(c,uSky,edge*(.4+.6*uShow.z));
+float f=vF*uAll;o=vec4(min(c,1.)*f,f);}`;
+const LAY = `precision highp float;uniform sampler2D t;uniform vec2 uRes;out vec4 o;void main(){o=texture(t,gl_FragCoord.xy/uRes);}`;
+const G = { uBox: { value: [0, 0, 1, 1] }, uFar: { value: [0, 0, 1, 1] }, uShow: { value: [0, 0, 0] }, uSky: { value: [1, 1, 1] }, uPiv: { value: [0, 0] }, uTilt: { value: 0 }, uAmp: { value: 0 }, uPeak: { value: .1 }, uAsp: { value: 1 }, uAll: { value: 0 }, uC: { value: [0, 0] }, uScale: { value: 1 } }, Gt = { t: { value: null }, uRes: { value: [1, 1] } };
+let land = null, landScene, layScene, landAt = 0, landGap = 16, landMax = 1.3e6;
+function initLand() {
+  const nx = 220, ny = 160, P = new Float32Array((nx + 1) * (ny + 1) * 3), I = new Uint32Array(nx * ny * 6); let q = 0;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { P[q++] = i / nx; P[q++] = j / ny; P[q++] = 0; } q = 0;
+  // far rows first, and in each row from the sides to the middle, so nearer ground always covers what is behind it
+  for (let j = ny - 1; j >= 0; j--) for (let m = 0; m < nx; m++) { const i = m % 2 ? nx - 1 - (m >> 1) : m >> 1, a = j * (nx + 1) + i; I.set([a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1], q); q += 6; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setIndex(new THREE.BufferAttribute(I, 1));
+  for (const k of ['uCells', 'uNear', 'uOrg', 'uG', 'uN', 'uOut', 'uTer']) G[k] = U[k];
+  const over = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, transparent: true, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 }, add = (g, m) => { const o = new THREE.Mesh(g, m), q = new THREE.Scene(); o.frustumCulled = false; q.add(o); return q; };
+  landScene = add(geo, new THREE.RawShaderMaterial({ ...over, vertexShader: LAND_VS, fragmentShader: LAND_FS, uniforms: G, side: THREE.DoubleSide }));
+  const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  layScene = add(tri, new THREE.RawShaderMaterial({ ...over, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, vertexShader: VS, fragmentShader: LAY, uniforms: Gt }));
+  land = new THREE.WebGLRenderTarget(64, 64, { depthBuffer: false, samples: 4 });
+}
+// how the view is tilted right now, shared by the shader and the film
+let tilt = 0, near3 = 0; const relief = () => ({ piv: [-home.right / innerHeight, home.lift], amp: .17 * (home.pic[3] - home.pic[1]) / innerHeight * 2 * .8, peak: .06 + .6 * near3 });
+// what is being talked about lights up: valley, plain, cliff
+function lit() { const q = STORY[tour]?.id === 'field' && CUES.field, on = (a, b) => Math.max(0, Math.min(1, (storyT - a) * 2, (b - storyT) * 2)); return q ? [on(q[1], q[1] + 2.4), on(q[1] + 2.2, q[1] + 4.4), on(q[1] + 4.4, q[2])] : [0, 0, 0]; }
+function drawLand() {                               // on top of the composed picture, still in its target
+  if (!land) initLand(); const now = performance.now(), gap = now - landAt; landAt = now; if (gap < 400) landGap += (gap - landGap) * .08; if (landGap > 45 && landMax > 3e5) { landMax *= .7; landGap = 20; }   // a slow device gets a coarser one
+  const k = Math.min(1, Math.sqrt(landMax / (cv.width * cv.height))), w = Math.round(cv.width * k), h = Math.round(cv.height * k); if (land.width !== w || land.height !== h) land.setSize(w, h);
+  const r = relief(), a = cv.width / cv.height, x = toNum(cx), y = toNum(cy), [x0, y0, x1, y1] = S.box, m = S.s * 7;
+  const F = G.uFar.value = [x + (r.piv[0] - a * 3) * scale, y + (r.piv[1] - 2.4) * scale, x + (r.piv[0] + a * 3) * scale, y + (r.piv[1] + 3) * scale], N = [x + (r.piv[0] - a * 1.7) * scale, y + (r.piv[1] - 1.9) * scale, x + (r.piv[0] + a * 1.7) * scale, y + (r.piv[1] + 2) * scale];
+  G.uBox.value = [Math.max(x0 - m, N[0]), Math.max(y0 - m, N[1]), Math.min(x1 + m, N[2]), Math.min(y1 + m, N[3])];
+  G.uC.value = [x, y]; G.uScale.value = scale; G.uPiv.value = r.piv; G.uTilt.value = tilt; G.uAmp.value = r.amp; G.uPeak.value = r.peak; G.uAsp.value = a; G.uAll.value = V.land; G.uSky.value = rgb(colours().pop);
+  G.uShow.value = lit();
+  const was = rd.getClearAlpha(); rd.setRenderTarget(land); rd.setClearColor(0, 0); rd.clear(); rd.render(landScene, cam); rd.setClearColor(0, was); Gt.t.value = land.texture; Gt.uRes.value = [cv.width, cv.height]; rd.setRenderTarget(comp); rd.render(layScene, cam); rd.setRenderTarget(null);
+}
+// where a point of the plane is on screen, in pixels, standing at the height of f there (or at height u: -1 valley, 1 plain)
+function onLand(x, y, u) {
+  const r = relief(); if (u === undefined) u = (fval(S, x, y).l + .2) / 2.35; const a = Math.abs(u), h = Math.sign(u) * (a < 1 ? a : 1 + r.peak * (1 - Math.exp(-(a - 1) / r.peak))) * r.amp, X = (x - toNum(cx)) / scale - r.piv[0], Y = (y - toNum(cy)) / scale - r.piv[1], s = Math.sin(tilt), c = Math.cos(tilt), w = 1 - (h * c * tilt - Y * s) / 3.4;
+  return [innerWidth / 2 + (X / w + r.piv[0]) * innerHeight / 2, innerHeight / 2 - ((Y * c + h * s) / w + r.piv[1]) * innerHeight / 2];
+}
 const U = {}; let scene, dotScene, nebScene, compScene, cam, low, neb, dots, traceDots;
 const X = {}; for (const k of ['uTime', 'uZoom', 'uVel', 'uBeat', 'uAmt', 'uNight', 'uDpr', 'uRes', 'uPan', 'uPal', 'uGlow', 'uPop', 't', 'uNeb']) X[k] = { value: 0 };
 const V2 = `uniform vec2 uC,uRes;uniform float uScale,uT,uSize;in vec3 position;out float vT;
@@ -194,7 +241,7 @@ function setHome() {                                // frame the word, or the or
   let box = [12, top, w - 12, H - dock], room = box;
   if (q.room) { if (w > 1.25 * h && !q.under) { const n = w * q.room; room = [w - n, top, w - 12, H - dock]; right += n; } else { const n = h * q.room; room = [12, H - dock - n, w - 12, H - dock]; dock += n; } }
   const m = q.classic ? 0 : S.s * 1.2, sc = Math.max(((y1 - y0) / 2 + m) / Math.max(.12, (H - dock - top) / H) * 1.06, ((x1 - x0) / 2 + m) / ((W - right) / H) * 1.05), hx = (x0 + x1) / 2, hy = (y0 + y1) / 2;
-  home = { x: hx + sc * right / H, y: hy - sc * (dock - top) / H, s: sc, mx, my, hx, hy, k, right, lift: (dock - top) / H, box, room }; trip = null;
+  home = { x: hx + sc * right / H, y: hy - sc * (dock - top) / H, s: sc, mx, my, hx, hy, k, right, lift: (dock - top) / H, box, room, pic: [12, top, W - right - 12, H - dock] }; trip = null;
 }
 let flyHome = 0;
 function goHome(smooth) { setDive(false); if (smooth && !still && scale < home.s * .9) flyHome = 1; else { cx = toFix(home.x); cy = toFix(home.y); scale = want = home.s; } dirty(); }
@@ -265,7 +312,7 @@ const exact = k => k.x === cx && k.y === cy && k.s === scale && k.q >= 1;
 const sharp = () => keys.some(k => k.key === lookNow() && Math.abs(Math.log(k.s / scale)) < .3);
 function covers(k, blur) { const r = scale / k.s, [x, y] = gap(k), a = cv.width / cv.height; return r > 1 / blur && Math.abs(x) + r * a <= a * 1.003 && Math.abs(y) + r <= 1.003; }
 function drawDots() {
-  if (scale < 1e-5 || V.trace + V.zero + V.pole <= 0) return; const px = S.s / scale * cv.height / 2, dpr = cv.width / innerWidth;
+  if (scale < 1e-5 || V.land > 0 || V.trace + V.zero + V.pole <= 0) return; const px = S.s / scale * cv.height / 2, dpr = cv.width / innerWidth;
   [[traceDots, V.trace, 6 * dpr * V.line], [dots[0], V.zero, Math.min(60, px * .5)], [dots[1], V.pole, Math.min(60, px * .5)]].forEach(([o, t, z]) => { const u = o.material.uniforms; o.visible = t > 0 && z > .5; u.uC.value = [toNum(cx), toNum(cy)]; u.uScale.value = scale; u.uT.value = t >= 1 ? 2 : t; u.uSize.value = z; u.uRes.value = [cv.width, cv.height]; }); rd.render(dotScene, cam);
 }
 function quick(ms) {                                // the softer frame, as sharp as this device can manage in time
@@ -310,10 +357,10 @@ function plan(t) {                                  // what to work on next
 function compose(t) {
   const L = keys.filter(k => k.key === sceneKey && scale / k.s > .02); if (base && base.key === sceneKey) L.push(base); L.sort((a, b) => (a === base ? -1 : b === base ? 1 : 0) || b.s - a.s);
   const now = base && base.key === sceneKey && base.s === scale && base.x === cx && base.y === cy; let fading = false;
-  const use = L.filter(k => k === base || !now || k.s / scale < 1.3 / base.q); while (use.length > LAYERS) use.at(-1).s / scale < .35 ? use.pop() : use.splice(1, 1); if (!use.length && V.frac > 0) return false;
+  const use = L.filter(k => k === base || !now || k.s / scale < 1.3 / base.q); while (use.length > LAYERS) use.at(-1).s / scale < .35 ? use.pop() : use.splice(1, 1); if (!use.length && V.frac > 0 && V.land <= 0) return false;
   Y.uL.value = []; for (let i = 0; i < LAYERS; i++) { const k = use[i]; if (!k) { Y.uL.value.push(0, 0, 0, 0); Y['T' + i].value = low.texture; continue; } const a = i && !still ? Math.min(1, (performance.now() - k.born) / 220) : 1; if (a < 1) fading = true; Y.uL.value.push(...gap(k), scale / k.s, a); Y['T' + i].value = k.rt.texture; }
   if (comp.width !== cv.width || comp.height !== cv.height) comp.setSize(cv.width, cv.height);
-  Y.uRes.value = [cv.width, cv.height]; Y.uAsp.value = cv.width / cv.height; Y.uR.value = V.field > 0 ? 1 : V.frac; Y.uBg.value = rgb(PALS[pal].c[0]); rd.setRenderTarget(comp); rd.render(stackScene, cam); rd.setRenderTarget(null); recomp = fading; return true;
+  Y.uRes.value = [cv.width, cv.height]; Y.uAsp.value = cv.width / cv.height; Y.uR.value = V.field > 0 ? 1 : V.frac; Y.uBg.value = rgb(PALS[pal].c[0]); rd.setRenderTarget(comp); rd.render(stackScene, cam); rd.setRenderTarget(null); if (V.land > 0) drawLand(); recomp = fading; return true;
 }
 function picture(t, dt) {                           // one frame of all that; true when the screen has to be drawn again
   const key = lookNow(), hidden = V.frac <= 0 && V.field <= 0; let changed = false;
@@ -440,10 +487,10 @@ const SCENES = {
   plane: { v: { frac: 0, line: 0 }, m: 'poles', classic: 1 },
   sea: { v: {}, m: 'field', classic: 1, fly: C => [[C[0] + 2.8, 0], [C[0] + 8.2, .5], [C[1] + 2.5, .58], [C[2] - 1, .66], [C[2] + 2.2, 1]] },
   trace: { v: { frac: 0, line: 1 }, m: 'trace', at: { 3: () => goal = { ...goal, trace: 1 } } },
-  zeros: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'zeros', room: .3, under: 1 },
-  poles: { v: { frac: 0, trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles', room: .3, under: 1 },
-  field: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'field', room: .45, under: 1 },
-  formula: { v: { frac: 0, zero: 1, pole: 1, line: 0, field: 1 }, m: 'bump', room: .48, under: 1 },
+  zeros: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'zeros', room: .28, under: 1, close: C => [[1.2, 0], [3.6, 1], [C[2] - .4, 1], [C[2] + 1.5, 0]] },
+  poles: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'poles', room: .28, under: 1, close: C => [[.1, 0], [2.1, 1], [C[2] - .3, 1], [C[2] + 1.4, 0]], at: { 1: () => goal = { ...goal, pole: 1 } } },
+  field: { v: { frac: 0, zero: 1, pole: 1, line: 0, land: 1 }, m: 'field', close: C => [[.6, 0], [C[1], .3], [C[1] + 3.8, .42], [C[1] + 5.4, .75], [C[2] - .3, .8], [C[2] + 1.4, 1]], tilt: C => [[.6, 0], [C[1], .98], [C[2] - .3, .98], [C[2] + 1.4, .8]] },
+  formula: { v: { frac: 0, zero: 1, pole: 1, line: 0, land: 1 }, m: 'bump', room: .48, under: 1, close: C => [[C[2] - .2, 1], [C[2] + 1.6, 0]] },
   ask: { v: { field: 1, frac: 1, iter: 60 }, m: 'rounds', rounds: 1, room: .3, under: 1 },
   bump: { v: { zero: 1, line: 0 }, m: 'bump', near: 1, room: .42 },
   move: { v: {}, m: 'home' },
@@ -454,7 +501,7 @@ const SCENES = {
   look: { v: {}, m: 'home' },
   bye: { v: {}, m: 'field' },
 };
-const RATE = { trace: .3, zero: .4, pole: .4, line: 1.5, field: .8, frac: .9 };
+const RATE = { trace: .3, zero: .4, pole: .4, line: 1.5, field: .8, land: 1.1, frac: .9 };
 let goal = DONE, storyT = 0, cue = -1, held = false, waiting = 0, heard = false, plain = false, lensT = 0;
 
 // ---------- camera flights that follow the voice ----------
@@ -472,6 +519,15 @@ function along(K, t) {                              // smooth curve through the 
   const s = j => (K[j + 1][1] - K[j][1]) / (K[j + 1][0] - K[j][0]), m = j => j <= 0 || j >= n ? 0 : 2 * s(j - 1) * s(j) / (s(j - 1) + s(j)), h = K[i + 1][0] - K[i][0], u = (t - K[i][0]) / h;
   return K[i][1] * (1 + 2 * u) * (1 - u) ** 2 + h * m(i) * u * (1 - u) ** 2 + K[i + 1][1] * u * u * (3 - 2 * u) + h * m(i + 1) * u * u * (u - 1);
 }
+// The same, but down to a few dots on the edge and back. q.close says how close at which moment: 0 is the whole word, 1 is close up.
+const glideTo = (K, t) => { if (t <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (t < K[i][0]) { const u = (t - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * u * u * (3 - 2 * u); } return K.at(-1)[1]; };
+let came = null;                                     // where the camera was when the chapter began
+function closeUp(q, dt) {
+  const C = CUES[STORY[tour].id], t = still ? C[Math.max(cue, 0) + 1] - .3 : storyT, k = glideTo(q.close(C), t), i = nearZero(S), p = home.pic, end = Math.min(home.s * .9, S.s * innerHeight / 2 * Math.max(4.7 / (p[2] - p[0]), 3.3 / (p[3] - p[1])));
+  let s = Math.exp(Math.log(home.s) + Math.log(end / home.s) * k); const w = (s - end) / (home.s - end), X = (S.X[i] + S.X[i + 1]) / 2, Y = (S.Y[i] + S.Y[i + 1]) / 2; let x = X + (home.hx - X) * w + s * home.right / innerHeight, y = Y + (home.hy - Y) * w - s * home.lift;
+  if (came && !still && came.t < 1.3) { came.t += dt; const u = Math.min(1, came.t / 1.3), f = u * u * (3 - 2 * u); x = came.x + (x - came.x) * f; y = came.y + (y - came.y) * f; s = Math.exp(Math.log(came.s) + Math.log(s / came.s) * f); }
+  near3 = k; tw = null; x = toFix(x); y = toFix(y); if (cx !== x || cy !== y || s !== scale) { cx = x; cy = y; scale = want = s; dirty(); }
+}
 function flight(q) {
   const j = journey(q); if (storyT < j.keys[0][0]) return; tw = null; const s = Math.exp(Math.log(home.s) + Math.log(j.end / home.s) * along(j.keys, still ? CUES[STORY[tour].id][cue + 1] - .3 : storyT)), w = (s / home.s) ** 1.35;
   const x = j.X + toFix((home.hx - toNum(j.X)) * w + s * home.right / innerHeight), y = j.Y + toFix((home.hy - toNum(j.Y)) * w - s * home.lift); if (x !== cx || y !== cy || s !== scale) { cx = x; cy = y; scale = want = s; dirty(); }
@@ -485,7 +541,7 @@ function colours() {
 }
 function film() {
   const id = STORY[tour].id, q = SCENES[id], W = innerWidth, H = innerHeight; if (q.fly) journey(q);
-  Film.draw({ id, t: Math.max(storyT, 0), C: CUES[id], W, H, S, V, home, scale, morph, rounds, fval, label, view: cv, col: colours(), box: home.box, room: home.room, spot: trip?.spot, deep: trip && home.s / trip.end, cx: toNum(cx), cy: toNum(cy),
+  Film.draw({ id, t: Math.max(storyT, 0), C: CUES[id], W, H, S, V, home, scale, morph, rounds, fval, label, view: cv, col: colours(), box: home.box, room: home.room, pic: home.pic, near: near3, tilt, L: onLand, spot: trip?.spot, deep: trip && home.s / trip.end, cx: toNum(cx), cy: toNum(cy),
     P: (x, y, X, Y) => [W / 2 + (X === undefined ? x - toNum(cx) : toNum(X - cx)) / scale * H / 2, H / 2 - (Y === undefined ? y - toNum(cy) : toNum(Y - cy)) / scale * H / 2] }, still);
 }
 function formula() {
@@ -505,11 +561,11 @@ function glide(to, time) {                          // move the camera to [x, y,
 }
 function aim(time) {
   if (SCENES[STORY[tour].id].roam && innerWidth < 1000) { const pad = $('lens').offsetWidth + 20, H = innerHeight, R = innerWidth - home.right, k = R / (R - pad); return glide([home.mx + home.s * k * (home.right + pad) / H, home.my - home.s * k * home.lift, home.s * k], time); }   // room for the lens beside the word
-  if (!SCENES[STORY[tour].id].near) return glide([home.x, home.y, home.s], time);
+  if (SCENES[STORY[tour].id].close) return; if (!SCENES[STORY[tour].id].near) return glide([home.x, home.y, home.s], time);
   const [x0, , x1, y1] = S.box, tx = (x0 + x1) / 2, b = S.outline.reduce((a, c) => Math.abs(c[0] - tx) + (y1 - c[1]) * 3 < Math.abs(a[0] - tx) + (y1 - a[1]) * 3 ? c : a), z = S.s * 1.5 * innerHeight / Math.min(innerWidth - home.right, innerHeight * (1 - Math.abs(home.lift))); glide([b[0] + z * home.right / innerHeight, b[1] - S.s * .4 - z * home.lift, z], time);
 }
 function goTour(i) {
-  const fresh = tour < 0, ch = STORY[i], q = SCENES[ch.id]; tour = i; forming = 0; morphing = 0; if (dive) setDive(false); flyHome = 0; $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false);
+  const fresh = tour < 0, ch = STORY[i], q = SCENES[ch.id]; came = scale > 1e-5 ? { x: toNum(cx), y: toNum(cy), s: scale, t: 0 } : null; tour = i; forming = 0; morphing = 0; if (dive) setDive(false); flyHome = 0; $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false);
   if (fresh) { Object.assign(V, DONE); morph = 1; }
   goal = { ...DONE, ...q.v }; rounds = 0; V.iter = goal.iter; if (q.rounds) { V.iter = 1; V.frac = Math.min(V.frac, .001); }
   plain = !!q.classic; storyT = 0; cue = -1; waiting = 0; lensT = 0; ptr = null;
@@ -534,7 +590,8 @@ function stepTour(dt) {
     lensT += dt;
     if (q.roam) { const o = S.outline[Math.floor(lensT * 5) % S.outline.length], n = S.outline[(Math.floor(lensT * 5) + 1) % S.outline.length], f = lensT * 5 % 1, w = Math.hypot(n[0] - o[0], n[1] - o[1]) < S.s * 3 ? f : 0; ptr = [innerWidth / 2 + (o[0] + (n[0] - o[0]) * w - toNum(cx)) / scale * innerHeight / 2, innerHeight / 2 - (o[1] + (n[1] - o[1]) * w - toNum(cy)) / scale * innerHeight / 2]; $('pin').hidden = false; $('pin').style.left = ptr[0] + 'px'; $('pin').style.top = ptr[1] + 'px'; lens(); }
   }
-  if (q.fly) flight(q);
+  if (q.fly) flight(q); if (q.close) closeUp(q, dt);
+  const lean = q.tilt ? glideTo(q.tilt(end), still ? end[Math.max(cue, 0) + 1] - .3 : storyT) : 0, d3 = still ? 9 : 1.4 * dt; if (lean !== tilt) { tilt += Math.max(-d3, Math.min(d3, lean - tilt)); dirty(); } if (V.land > 0 && String(lit()) !== String(G.uShow.value)) dirty();
   // the clock follows the voice; with no sound, or no recording, it runs by itself and the captions carry the story
   Music.under(Voice.live && !held); if (held) return; const v = Voice.at;
   if (v !== null) { if (v > storyT) storyT = v; else if (storyT - v > 1.5) storyT += dt; } else if (waiting < 2 && storyT < .1) waiting += dt; else storyT += dt;
@@ -544,7 +601,7 @@ function stepTour(dt) {
 }
 function hold(on) { held = on; $('hold').classList.toggle('on', on); $('hold').setAttribute('aria-label', on ? 'Play' : 'Pause'); if (!on) Voice.unlock(); Voice.pause(on); }
 function endTour(diving) {
-  if (tour < 0) return; tour = -1; tw = null; plain = false; morph = 1; morphing = 0; hold(false); Voice.stop(); Music.under(false); Film.clear(); setLens(false); Object.assign(V, DONE); $('tour').hidden = true; $('dock').hidden = false; document.body.classList.remove('guide', 'tale'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); setHome(); hud = '';
+  if (tour < 0) return; tour = -1; tw = null; plain = false; morph = 1; morphing = 0; hold(false); Voice.stop(); Music.under(false); Film.clear(); setLens(false); Object.assign(V, DONE); tilt = 0; land?.dispose(); $('tour').hidden = true; $('dock').hidden = false; document.body.classList.remove('guide', 'tale'); document.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); setHome(); hud = '';
   if (diving) { if (!dive) startDive(); } else { goHome(true); Music.go('home'); } dirty();
 }
 // the first word, shape or drawing of a visit starts the story; Skip leaves it at one tap
