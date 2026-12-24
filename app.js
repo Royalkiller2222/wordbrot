@@ -455,12 +455,12 @@ function startDive(quietly) {
 // v: view settings, classic: the plain Mandelbrot set in place of the word, at: things to do as caption 0, 1, 2... starts
 const MINI = 11, TURN = [-.00011013936, -.00017562523];                       // the little set in Seahorse Valley that both flights end at (see SPOTS), with its size and direction
 const SCENES = {
-  hello: { v: {}, m: 'home', fly: C => [[C[1] + 1.6, 0], [C[2] + 1.5, .24], [C[3] + 1, .47], [C[3] + 3, .56], [C[4] + 1, 1]], at: { 3: () => Music.go('dive', 1), 6: () => goal = { ...goal, frac: 0 } } },
+  hello: { v: {}, m: 'home', fly: C => [[C[1] + 1.2, 0], [C[2] + .3, .24], [C[2] + 5, .47], [C[2] + 7, .56], [C[3] + .2, 1]], at: { 2: () => Music.go('dive', 1), 4: () => goal = { ...goal, frac: 0 } } },
   julia: { v: { frac: 0, line: 0 }, m: 'julia' },
   mandel: { v: { frac: 0 }, m: 'form', classic: 1, room: .4, at: { 2: () => goal = { ...goal, frac: 1 } } },
   rule: { v: { frac: 0 }, m: 'zeros', classic: 1, at: { 4: () => goal = { ...goal, frac: 1 } } },
   plane: { v: { frac: 0, line: 0 }, m: 'poles', classic: 1 },
-  sea: { v: {}, m: 'field', classic: 1, fly: C => [[C[0] + 6, 0], [C[1] + 3, .5], [C[2] + .5, .58], [C[3] - 1.5, .66], [C[3] + 1.2, 1]] },
+  sea: { v: {}, m: 'field', classic: 1, fly: C => [[C[0] + 2.8, 0], [C[0] + 8.2, .5], [C[1] + 2.5, .58], [C[2] - 1, .66], [C[2] + 2.2, 1]] },
   trace: { v: { frac: 0, line: 1 }, m: 'trace', at: { 3: () => goal = { ...goal, trace: 1 } } },
   zeros: { v: { frac: 0, trace: 1, line: 1, zero: 1 }, m: 'zeros', room: .3, under: 1 },
   poles: { v: { frac: 0, trace: 1, line: 1, zero: 1, pole: 1 }, m: 'poles', room: .3, under: 1 },

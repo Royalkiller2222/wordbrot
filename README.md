@@ -34,7 +34,7 @@ Dark by default, with five dark palettes and five bright ones under **Tune**, wh
 
 Browsers only allow sound after a tap or key press, so the music starts on your first one. On iPhones that support it, sound also plays with the silent switch on. The speaker button turns the music and the voice off, and that is remembered. The story then runs with captions only.
 
-The narrator is an AI voice, a mix of two male voices from the open [Kokoro](https://github.com/hexgrad/kokoro) model, recorded in advance. No speech service is contacted while you use the page. To change the script, edit `story.js` and record it again with `tools/voice.py`, which explains itself at the top.
+The narrator is an AI voice (Google Gemini text-to-speech, voice "Sulafat"), recorded in advance. The page never contacts Google for speech. To change the script, edit `story.js` and record it again with `tools/voice.py`, which explains itself at the top.
 
 ## Files
 

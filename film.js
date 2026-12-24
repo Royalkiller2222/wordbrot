@@ -91,11 +91,11 @@ const Film = (() => {
     hello() {
       const [x0, y0, x1, y1] = e.box, [mx, my] = mid(e.box), p = e.P(e.spot.x, e.spot.y, e.spot.cx, e.spot.cy), k = on(1, .3, 1.6), w = lerp(x1 - x0 - 10, Math.min(120, (x1 - x0) * .3), k), h = lerp(y1 - y0 - 20, Math.min(90, (x1 - x0) * .23), k);
       A(Math.min(on(1, 0, .4), 1 - on(2, -1.5, 1)), () => finder(lerp(mx, p[0], k), lerp(my, p[1], k), w, h, k));
-      counter(Math.min(on(1, .6), off(6, .3)));
-      const tag = (i, j, s) => A(during(i, j, .5), () => chip(s, mx, y0 + 22, 19)); tag(2, 3, 'bumps on bumps'); A(on(3, 3.5), () => tag(3, 4, 'spirals'));
-      if (t > C[3] + 1.5 && t < C[3] + 2.2) keep('curl'); if (t > C[4] + .2 && t < C[4] + .6) keep('mini');
-      A(off(5, .4), () => parts(4, 1)); A(during(5, 6), () => { const [bx, by] = mini(-.35), [fx, fy] = mini(-2); ring(bx, by, Math.hypot(fx - bx, fy - by) * 1.12, 1); chip('a Mandelbrot set', mx, y0 + 26, 24, { head: 1, col: e.col.pop }); });
-      const Y = new Date().getFullYear(); A(on(6, 1.2), () => year(Y, 1918, part(6, 2.8, 3), mx, my, Math.min(130, (x1 - x0) * .3)));
+      counter(Math.min(on(1, .6), off(4, .3)));
+      const tag = (a, b, s) => A(Math.min(on(2, a, .5), 1 - on(2, b, .5)), () => chip(s, mx, y0 + 22, 19)); tag(.3, 3.7, 'bumps on bumps'); tag(8.2, 11.7, 'spirals');
+      if (t > C[2] + 8.9 && t < C[2] + 9.5) keep('curl'); if (t > C[3] + .3 && t < C[3] + .7) keep('mini');
+      A(during(3, 4, .9), () => { const [bx, by] = mini(-.35), [fx, fy] = mini(-2); ring(bx, by, Math.hypot(fx - bx, fy - by) * 1.12, 1); chip('a Mandelbrot set', mx, y0 + 26, 24, { head: 1, col: e.col.pop }); });
+      const Y = new Date().getFullYear(); A(on(4, .4), () => year(Y, 1918, part(4, 1.3, 2.6), mx, my, Math.min(130, (x1 - x0) * .3)));
     },
     julia() {
       const [x0, y0, x1, y1] = e.box, w = x1 - x0, h = y1 - y0, [mx, my] = mid(e.box), W = wide(e.box);
@@ -141,7 +141,7 @@ const Film = (() => {
       // it stays: hopping on the number line
       A(during(3, 4, .1), () => { const u = Math.min(150, w * .3), Y = my + 40, X = v => mx + (v + .5) * u; chip('k = −1', mx, y0 + 84, 19, { head: 1, col: e.col.hot }); path([[X(-1.9), Y], [X(.9), Y]]); ink(3, e.col.ink); [-1, 0].forEach(v => { path([[X(v), Y - 8], [X(v), Y + 8]]); ink(3, e.col.ink); text(tidy(v), X(v), Y + 30, 24, { head: 1 }); }); const T = Math.max(0, t - C[3] - .9) * 1.05, n = Math.floor(T), f = ease((T % 1) * 1.25), a = n % 2 ? -1 : 0, c = n % 2 ? 0 : -1, H = u * .55; g.beginPath(); g.ellipse(X(-.5), Y, u / 2, H, 0, Math.PI, TAU); ink(2, e.col.track); dot(X(lerp(a, c, f)), Y - Math.sin(f * Math.PI) * H - 4, 13, e.col.pop, e.col.back); });
       // both kinds on the map
-      A(Math.min(on(4, .6), off(5)), () => { const go = (a, b, i, wait, col, name) => { const L = seq(a, b, 40).map(p => kx(...p)), p = kx(a, b), k = part(4, wait, 5); path(L, k); ink(2.5, col, 8); L.forEach((q, j) => { if (j <= k * (L.length - 1) && j) dot(...q, 4, col); }); dot(...p, 8, col, e.col.back); chip(name, clamp(p[0], x0 + 60, x1 - 60), p[1] + (b > 0 ? -28 : 28), 17, { line: col }); }; go(-.35, .55, 0, .8, e.col.pop, 'trapped'); A(on(4, 3.4), () => go(.42, -.42, 1, 3.6, e.col.hot, 'escapes')); });
+      A(Math.min(on(4, .6), off(5)), () => { const go = (a, b, i, wait, col, name) => { const L = seq(a, b, 40).map(p => kx(...p)), p = kx(a, b), k = part(4, wait, 3); path(L, k); ink(2.5, col, 8); L.forEach((q, j) => { if (j <= k * (L.length - 1) && j) dot(...q, 4, col); }); dot(...p, 8, col, e.col.back); chip(name, clamp(p[0], x0 + 60, x1 - 60), p[1] + (b > 0 ? -28 : 28), 17, { line: col }); }; go(-.35, .55, 0, .6, e.col.pop, 'trapped'); A(on(4, 1.9), () => go(.42, -.42, 1, 2, e.col.hot, 'escapes')); });
       A(Math.min(on(0, 2.2), off(4)), () => { const s = ['z', ' → ', 'z²', ' + ', 'k'], c = [e.col.pop, e.col.ink, e.col.pop, e.col.ink, e.col.hot]; g.font = `400 ${fs}px ${HEAD}`; const L = s.map(v => g.measureText(v).width); let x = mx - L.reduce((a, b) => a + b) / 2; s.forEach((v, i) => { A(part(0, 2.2 + i * .25, .4), () => text(v, x + L[i] / 2, fy, fs, { head: 1, col: c[i] })); x += L[i]; }); });
     },
     plane() {
@@ -161,13 +161,13 @@ const Film = (() => {
     },
     sea() {
       const [x0, y0, x1, y1] = e.box, w = x1 - x0, h = y1 - y0, [mx, my] = mid(e.box), s = Math.min(150, w * .34, h * .4);
-      A(1 - on(0, C[1] - C[0] + .5, 1), () => { const [px, py] = kx(-.748, .1), r = Math.min(w, h) * .09; ring(px, py, Math.max(r, .09 / e.home.k / e.scale * e.H / 2), part(0, 3.4, 1.2)); A(on(0, 4.4), () => note('Seahorse Valley', clamp(px - r, x0 + 90, x1 - 90), Math.max(y0 + 24, py - Math.min(150, h * .3)), px, py - r, 1)); });
-      counter(Math.min(on(0, 5), off(4, .4)));
-      const P = (n, i, j) => { const c = kept2(n); if (c) print(c.c, 1, 1, x0 + s / 2 + 14, y0 + s * .66 + 6, s, 'your word', Math.min(pop(i, 1.4, .8), j ? off(j, .4) : 1), -.04, times(c.z)); }; P('curl', 1, 2); P('mini', 3);
+      A(1 - on(0, 5, 1), () => { const [px, py] = kx(-.748, .1), r = Math.min(w, h) * .09; ring(px, py, Math.max(r, .09 / e.home.k / e.scale * e.H / 2), part(0, 1.2, 1.1)); A(on(0, 2.3), () => note('Seahorse Valley', clamp(px - r, x0 + 90, x1 - 90), Math.max(y0 + 24, py - Math.min(150, h * .3)), px, py - r, 1)); });
+      counter(Math.min(on(0, 3.6), off(3, .4)));
+      const P = (n, a) => { const c = kept2(n); if (c) print(c.c, 1, 1, x0 + s / 2 + 14, y0 + s * .66 + 6, s, 'your word', a, -.04, times(c.z)); }; P('curl', Math.min(pop(0, 7.6, .8), 1 - on(1, 3, .4))); P('mini', pop(2, 2.6, .8));
       // one dot at a time
-      A(during(2, 3, .2), () => { const T = t - C[2], px = mx + w * .3 * Math.sin(T * .55 + .4), py = my - 12 + h * .24 * Math.sin(T * .83), r = Math.min(62, h * .17), q = e.view.width / e.W, n = 9; g.save(); g.beginPath(); g.arc(px, py, r, 0, TAU); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(e.view, Math.round(px * q) - 4, Math.round(py * q) - 4, n, n, px - r, py - r, 2 * r, 2 * r); g.restore(); g.beginPath(); g.arc(px, py, r, 0, TAU); ink(4, e.col.pop, 10); g.strokeStyle = e.col.back; g.lineWidth = 2; g.strokeRect(px - r / n, py - r / n, 2 * r / n, 2 * r / n);
+      A(during(1, 2, 3.4), () => { const T = t - C[1], px = mx + w * .3 * Math.sin(T * .55 + .4), py = my - 12 + h * .24 * Math.sin(T * .83), r = Math.min(62, h * .17), q = e.view.width / e.W, n = 9; g.save(); g.beginPath(); g.arc(px, py, r, 0, TAU); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(e.view, Math.round(px * q) - 4, Math.round(py * q) - 4, n, n, px - r, py - r, 2 * r, 2 * r); g.restore(); g.beginPath(); g.arc(px, py, r, 0, TAU); ink(4, e.col.pop, 10); g.strokeStyle = e.col.back; g.lineWidth = 2; g.strokeRect(px - r / n, py - r / n, 2 * r / n, 2 * r / n);
         const a = (e.cx + (2 * px - e.W) / e.H * e.scale - e.home.mx) * e.home.k - .55, b = (e.cy + (e.H - 2 * py) / e.H * e.scale - e.home.my) * e.home.k; let x = 0, y = 0, i = 0; for (; i < 3000 && x * x + y * y < 1e4; i++) { const u = x * x - y * y + a; y = 2 * x * y + b; x = u; } const l = clamp(px, x0 + 130, x1 - 130); chip(`k = ${a.toFixed(5).replace('-', '−')} + ${b.toFixed(5)}i`, l, py + r + 24, 15); chip(i < 3000 ? `escapes after ${i} rounds` : 'never escapes', l, py + r + 56, 15, { col: e.col.pop }); });
-      A(off(4, .4), () => parts(3, 1));
+      A(off(3, .4), () => parts(2, 2.4));
     },
     trace() {
       const [x0, y0, x1, y1] = e.box, w = x1 - x0, h = y1 - y0, W = wide(e.box), r = Math.min(W ? w * .15 : w * .3, h * (W ? .36 : .19)), [mx, my] = mid(e.box), A1 = W ? [mx - w * .33, my] : [mx, y0 + r + 8], B1 = W ? [mx + w * .33, my] : [mx, y1 - r - 14], word = e.label || 'your shape';
@@ -209,9 +209,9 @@ const Film = (() => {
       const r = e.room, [x, y] = mid(r), R = span(r) * .46, L = laps(), Q = L.map(p => e.P(p[0], p[1])), one = L.one, all = off(C.length - 1), full = 2.05;
       A(during(0, 1, 1.4), () => { const B = Q.slice(0, one + 1); path(B, part(0, 1.4, 1.6), 1); ink(4, e.col.pop, 12); });
       A(during(1, 2, .2), () => { const n = Math.ceil(L.length / one) - 1; for (let j = 0; j < n; j++) A(on(1, .5 + j * .7, .4), () => { const B = Q.slice(j * one, (j + 1) * one + 1), c = B.reduce((a, p) => [a[0] + p[0] / B.length, a[1] + p[1] / B.length], [0, 0]); path(B, part(1, .5 + j * .7, .8)); ink(3.5, j % 2 ? e.col.hot : e.col.pop, 8); at(c[0], c[1], jump(part(1, .7 + j * .7, .5)), () => { dot(0, 0, 17, e.col.pop); text(String(j + 1), 0, 1, 19, { head: 1, flat: 1, col: e.col.on }); }); }); });
-      A(Math.min(on(1, 0, .6), off(3)), () => { pic(setPic(), x, y, R); g.beginPath(); g.arc(x, y, R, 0, TAU); ink(3, e.col.track); });
-      A(during(2, 3, .2), () => { const n = Math.ceil(L.length / one) - 1, k = part(2, .8, C[3] - C[2] - 1.6), i = Math.min(L.length - 1, Math.floor(k * n * one)); path(Q.slice(0, i + 1)); ink(4, e.col.pop, 10); dot(...Q[i], 10, e.col.hot, e.col.back); const f = j => { const F = L[j]; return [x + (F[2] + .55) / 1.45 * R, y - F[3] / 1.45 * R]; }, m = i % one, T = []; for (let j = i - m; j <= i; j++) T.push(f(j)); g.save(); g.beginPath(); g.arc(x, y, R * 1.6, 0, TAU); g.clip(); if (T.length > 1) { path(T); ink(4, e.col.hot, 10); } dot(...f(i), 9, e.col.hot, e.col.back); g.restore(); chip(`lap ${Math.min(n, Math.floor(i / one) + 1)}`, x, y + R * 1.02, 17, { head: 1, col: e.col.hot }); });
-      A(Math.min(on(3, .3), all), () => { const c = kept2('mini'); if (c) print(c.c, 1, 1, x, y, R * 1.5, 'your word', pop(3, .4, .8), .03, times(c.z)); else pic(setPic(), x, y, R); });
+      A(Math.min(on(1, 0, .6), 1 - on(2, 8.3, .5)), () => { pic(setPic(), x, y, R); g.beginPath(); g.arc(x, y, R, 0, TAU); ink(3, e.col.track); });
+      A(Math.min(on(2, .2, .5), 1 - on(2, 8.3, .5)), () => { const n = Math.ceil(L.length / one) - 1, k = part(2, .6, 7.2), i = Math.min(L.length - 1, Math.floor(k * n * one)); path(Q.slice(0, i + 1)); ink(4, e.col.pop, 10); dot(...Q[i], 10, e.col.hot, e.col.back); const f = j => { const F = L[j]; return [x + (F[2] + .55) / 1.45 * R, y - F[3] / 1.45 * R]; }, m = i % one, T = []; for (let j = i - m; j <= i; j++) T.push(f(j)); g.save(); g.beginPath(); g.arc(x, y, R * 1.6, 0, TAU); g.clip(); if (T.length > 1) { path(T); ink(4, e.col.hot, 10); } dot(...f(i), 9, e.col.hot, e.col.back); g.restore(); chip(`lap ${Math.min(n, Math.floor(i / one) + 1)}`, x, y + R * 1.02, 17, { head: 1, col: e.col.hot }); });
+      A(Math.min(on(2, 8.6), all), () => { const c = kept2('mini'); if (c) print(c.c, 1, 1, x, y, R * 1.5, 'your word', pop(2, 8.6, .8), .03, times(c.z)); else pic(setPic(), x, y, R); });
     },
     move() {
       const [mx, my] = mid(e.box), T = Math.max(0, t - C[1] - .3), touch = matchMedia('(pointer:coarse)').matches; A(during(1, 2, .2), () => { const k = T % 6, f = .5 - .5 * Math.cos(Math.min(1, k / 3) * TAU), d = 26 + 60 * f; if (k < 3) { if (touch) { for (const s of [-1, 1]) { dot(mx + s * d * .8, my - s * d * .6, 22, '#fff8', '#fff'); } } else { round(mx - 24, my - 38, 48, 76, 24); g.fillStyle = e.col.paper; g.fill(); ink(3, '#fff'); path([[mx, my - 24 + f * 14], [mx, my - 12 + f * 14]]); ink(6, e.col.pop); } chip(touch ? 'pinch to zoom' : 'scroll to zoom', mx, my + 92, 17); } else { const x = mx + 70 * Math.sin((k - 3) / 3 * TAU); touch ? dot(x, my, 22, '#fff8', '#fff') : at(x, my, 1.5, () => { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 20); g.lineTo(5, 15); g.lineTo(9, 23); g.lineTo(12, 21); g.lineTo(9, 14); g.lineTo(15, 14); g.closePath(); g.fillStyle = '#fff'; g.fill(); ink(1, '#000'); }); chip('drag to move', mx, my + 92, 17); } });
