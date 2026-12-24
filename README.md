@@ -24,6 +24,10 @@ Every view is recalculated from that formula. Deep views follow a high-precision
 
 Dark by default, with five dark palettes and five bright ones under **Tune**, where the **Space** slider also sets how strong the nebula, stars and colour waves are. Your choices are remembered. With reduced motion turned on in your system, the space background stays still.
 
+## Sound
+
+Browsers only allow sound after a tap or key press, so the music starts on your first one. On iPhones that support it, the music also plays with the silent switch on. The speaker button turns it off, and that is remembered.
+
 ## Files
 
 | File | What it does |

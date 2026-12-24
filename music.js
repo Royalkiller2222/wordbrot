@@ -15,12 +15,19 @@ const Music = (() => {
     dive:   { r: 43, ch: [[0, 7, 15, 17, 22], [-4, 8, 12, 15, 22], [3, 10, 15, 17, 26], [-2, 5, 14, 17, 24]], b: [24, 27, 29, 31, 34, 36, 39], gap: 1.7, cut: 640, air: 1.3, sub: 1.2 },
     julia:  { r: 54, ch: [[0, 7, 11, 14], [-5, 2, 9, 14]], b: [24, 30, 31, 35, 38, 43], gap: 1.2, cut: 1700, air: .4, sub: .4 },
   };
-  let C, master, wet, lp, air, sub, analyser, mood = 'home', chord = 0, shift = 0, voices = [], timers = [], on = false, vol = .7, open = 0, wave, avg = .03;
+  let C, master, wet, lp, air, sub, analyser, mood = 'home', chord = 0, shift = 0, voices = [], timers = [], on = false, vol = .7, open = 0, wave, avg = .03, begun = false, told = false, tell = () => {};
+  const live = () => on && !!C && C.state === 'running';
   const hz = m => 440 * 2 ** ((m - 69) / 12), pick = a => a[Math.floor(Math.random() * a.length)];
   function init() {
     C = new (window.AudioContext || window.webkitAudioContext)();
     master = C.createGain(); master.gain.value = 0; const comp = C.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 5;
-    analyser = C.createAnalyser(); master.connect(comp); comp.connect(analyser); analyser.connect(C.destination);
+    analyser = C.createAnalyser(); master.connect(comp);
+    // small speakers lose everything low, so phones get more of the upper notes; a limiter keeps the extra level clean
+    const small = matchMedia('(pointer: coarse)').matches, lift = C.createBiquadFilter(), gain = C.createGain(), lim = C.createDynamicsCompressor();
+    lift.type = 'highshelf'; lift.frequency.value = 500; lift.gain.value = small ? 5 : 0; gain.gain.value = small ? 1.5 : 1;
+    lim.threshold.value = -8; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = .003; lim.release.value = .2;
+    comp.connect(lift); lift.connect(gain); gain.connect(lim); lim.connect(analyser); analyser.connect(C.destination);
+    C.onstatechange = kick;
     const n = C.sampleRate * 5, ir = C.createBuffer(2, n, C.sampleRate);          // a big soft room
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let z = 0; for (let i = 0; i < n; i++) { const t = i / n; z += (Math.random() * 2 - 1 - z) * (.55 - .45 * t); d[i] = z * (1 - t) ** 3.2 * Math.min(1, i / 900); } }
     const rev = C.createConvolver(); rev.buffer = ir; wet = C.createGain(); wet.gain.value = .9; wet.connect(rev); rev.connect(master);
@@ -31,6 +38,10 @@ const Music = (() => {
     air = C.createGain(); air.gain.value = 0; ns.connect(bp); bp.connect(air); air.connect(wet); ns.start();
     const so = C.createOscillator(); so.type = 'sine'; sub = { o: so, g: C.createGain() }; sub.g.gain.value = 0; so.connect(sub.g); sub.g.connect(master); so.start();
   }
+  // phones may refuse or pause audio at any time, so notes are only written while the sound is really running
+  function kick() { const l = live(); if (l && !begun) { begun = true; enter(); } if (!l) begun = false; if (l !== told) { told = l; tell(l); } }
+  // iPhones mute web audio with the silent switch unless the page says it is playing music
+  const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
   function pad(m, len, amp) {
     const t = C.currentTime, g = C.createGain(), p = C.createStereoPanner(); p.pan.value = Math.random() * 1.2 - .6;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + 3); g.gain.setValueAtTime(amp, t + len - 1); g.gain.linearRampToValueAtTime(0, t + len + 5); g.connect(p); p.connect(lp);
@@ -42,27 +53,28 @@ const Music = (() => {
     [[1, 1, 3.4], [2.001, .32, 1.8], [3.01, .1, .8]].forEach(([k, a, l]) => { const o = C.createOscillator(), g = C.createGain(); o.frequency.value = hz(m) * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp * a, t + .012); g.gain.exponentialRampToValueAtTime(1e-4, t + l); o.connect(g); g.connect(p); o.start(t); o.stop(t + l + .05); });
   }
   function nextChord() {
-    if (!on) return; const q = M[mood], c = q.ch[chord++ % q.ch.length], len = 9 + Math.random() * 3; c.forEach((n, i) => pad(q.r + shift + n, len, .05 / Math.sqrt(1 + i * .5)));
+    if (!live()) return; const q = M[mood], c = q.ch[chord++ % q.ch.length], len = 9 + Math.random() * 3; c.forEach((n, i) => pad(q.r + shift + n, len, .05 / Math.sqrt(1 + i * .5)));
     const t = C.currentTime; lp.frequency.setTargetAtTime(q.cut * (1 + open), t, 2.5); air.gain.setTargetAtTime(.028 * q.air, t, 2.5); sub.o.frequency.setTargetAtTime(hz(q.r + shift + Math.min(...c) - 12), t, .8); sub.g.gain.setTargetAtTime(.085 * q.sub, t, 2.5);
     timers[0] = setTimeout(nextChord, len * 1000);
   }
-  function nextBell() { if (!on) return; const q = M[mood]; bell(q.r + shift + pick(q.b), .035 + Math.random() * .045); if (Math.random() < .22) bell(q.r + shift + pick(q.b), .035, .28); timers[1] = setTimeout(nextBell, q.gap * 1000 * (.5 + Math.random() * 1.3)); }
+  function nextBell() { if (!live()) return; const q = M[mood]; bell(q.r + shift + pick(q.b), .035 + Math.random() * .045); if (Math.random() < .22) bell(q.r + shift + pick(q.b), .035, .28); timers[1] = setTimeout(nextBell, q.gap * 1000 * (.5 + Math.random() * 1.3)); }
   function enter() { clearTimeout(timers[0]); clearTimeout(timers[1]); const t = C.currentTime; voices.forEach(v => { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 1.3); v.os.forEach(o => { try { o.stop(t + 7); } catch {} }); }); voices = []; chord = 0; nextChord(); timers[1] = setTimeout(nextBell, 900); }
   const run = (dir, n = 6) => { const q = M[mood], s = [...q.b].sort((a, b) => dir * (a - b)); for (let i = 0; i < n; i++) bell(q.r + shift + s[i % s.length] + (i >= s.length ? 12 * dir : 0), .05, i * .16); };
   return {
-    get playing() { return on; }, get mood() { return mood; }, get node() { return analyser; }, get ctx() { return C; },
-    start() { if (on) return; if (!C) init(); C.resume(); on = true; master.gain.setTargetAtTime(vol, C.currentTime, 1.2); enter(); },
-    stop() { if (!on) return; on = false; timers.forEach(clearTimeout); master.gain.setTargetAtTime(0, C.currentTime, .4); setTimeout(() => { if (!on) C.suspend(); }, 2200); },
+    get playing() { return on; }, get live() { return live(); }, set onchange(f) { tell = f; }, get mood() { return mood; }, get node() { return analyser; }, get ctx() { return C; },
+    // safe to call on every tap: it asks again if an earlier tap was refused
+    start() { if (live()) return; session('playback'); if (!C) init(); on = true; master.gain.setTargetAtTime(vol, C.currentTime, .6); if (C.state !== 'running') C.resume().then(kick, () => {}); kick(); },
+    stop() { if (!on) return; on = false; kick(); session('auto'); timers.forEach(clearTimeout); master.gain.setTargetAtTime(0, C.currentTime, .4); setTimeout(() => { if (!on) C.suspend(); }, 2200); },
     volume(v) { vol = v; if (on) master.gain.setTargetAtTime(v, C.currentTime, .2); },
     // a new action: change harmony and mark it with a short run of bells (dir 1 rises, -1 falls)
-    go(m, dir = 0) { if (m === mood && !dir) return; mood = m; if (m !== 'dive') { shift = 0; open = 0; } if (on) { enter(); if (dir) run(dir); } },
+    go(m, dir = 0) { if (m === mood && !dir) return; mood = m; if (m !== 'dive') { shift = 0; open = 0; } if (live()) { enter(); if (dir) run(dir); } },
     // deeper: a new key every six powers of ten, moving round the circle of fifths, slowly opening up
-    depth(e) { if (mood !== 'dive') return; const k = Math.floor(e / 6), s = ((k * 7) % 12 + 12) % 12, v = s > 6 ? s - 12 : s; open = (Math.sin(e / 9) + 1) * .7; if (v !== shift) { shift = v; if (on) { run(1, 4); enter(); } } },
+    depth(e) { if (mood !== 'dive') return; const k = Math.floor(e / 6), s = ((k * 7) % 12 + 12) % 12, v = s > 6 ? s - 12 : s; open = (Math.sin(e / 9) + 1) * .7; if (v !== shift) { shift = v; if (live()) { run(1, 4); enter(); } } },
     // loudness from 0 to 1 against its own recent average, so visuals can breathe with the music
     level() {
       if (!on || C.state !== 'running') return 0; wave ??= new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v; s = Math.sqrt(s / wave.length);
       avg += (s - avg) * .01; return Math.min(1, Math.max(0, (s / Math.max(avg, .004) - .7) * .8));
     },
-    sleep(h) { if (C && on) h ? C.suspend() : C.resume(); },
+    sleep(h) { if (C && on) (h ? C.suspend() : C.resume()).then(kick, () => {}); },
   };
 })();

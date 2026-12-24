@@ -446,10 +446,10 @@ $('bloom').addEventListener('change', () => maskNow && build(maskNow, false));
 PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.dark ? `${p.c[0]} 0 36%,${p.pop} 36% 66%,${p.c[4]} 66%` : `${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%`})`; b.append(d); b.onclick = () => setPal(i, true); $(p.dark ? 'swd' : 'swb').append(b); });
 $('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = (innerHeight <= 460 ? 10 : $('dock').offsetHeight + 28) + 'px'; };
 cv.addEventListener('pointerdown', () => { $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false); });
-let quiet = false; try { quiet = localStorage.getItem('wordbrot-quiet') === '1'; } catch {}
-const showSnd = () => $('snd').setAttribute('aria-pressed', !quiet); showSnd();
-$('snd').onclick = () => { quiet = !quiet; showSnd(); quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-quiet', quiet ? '1' : '0'); } catch {} };
-const wake = e => { if (!quiet && !Music.playing && !e.target.closest?.('#snd')) try { Music.start(); } catch {} }; for (const n of ['click', 'keydown', 'pointerup']) addEventListener(n, wake, true);
+let quiet = false; try { quiet = localStorage.getItem('wordbrot-mute') === '1'; } catch {}
+const showSnd = () => $('snd').setAttribute('aria-pressed', Music.live); showSnd(); Music.onchange = showSnd;   // lit only while sound is really playing
+$('snd').onclick = () => { quiet = Music.live; quiet ? Music.stop() : Music.start(); try { localStorage.setItem('wordbrot-mute', quiet ? '1' : '0'); } catch {} };
+const wake = e => { if (!quiet && !Music.live && !e.target.closest?.('#snd')) try { Music.start(); } catch {} }; for (const n of ['click', 'keydown', 'pointerup', 'touchend']) addEventListener(n, wake, true);
 try { $('space').value = localStorage.getItem('wordbrot-space') ?? 1; } catch {} $('space').oninput = () => { dirty(); try { localStorage.setItem('wordbrot-space', $('space').value); } catch {} };
 $('vol').oninput = () => Music.volume(+$('vol').value); document.addEventListener('visibilitychange', () => Music.sleep(document.hidden));
 const pc = $('pad').getContext('2d', { willReadFrequently: true }); let pen = null;
