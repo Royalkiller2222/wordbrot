@@ -1,8 +1,10 @@
 # wordbrot
 
+**[Open Wordbrot in your browser](https://royalkiller2222.github.io/wordbrot/)** (works on phones and computers)
+
 Turns any word, emoji or drawing into a Mandelbrot fractal you can zoom into, with a step-by-step tour of how it forms and calm music generated live in the browser.
 
-## Run it
+## Run it yourself
 
 There is no build step. Serve the folder and open it in a browser with WebGL 2:
 
