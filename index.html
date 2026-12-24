@@ -98,6 +98,7 @@ body:has(#tour:not([hidden])) #depth{visibility:hidden}#lens{top:70px}
 @media(max-width:560px){.tale:not(.guide) #tour p{font-size:18px;min-height:5.5em}.tale:not(.guide) #tour{padding:36px 16px 12px}}@media(max-width:360px){.tale:not(.guide) #tour p{font-size:16px}}
 @media(max-height:460px){.tale:not(.guide) #tour{left:auto;top:0;width:min(42%,400px);padding:16px 18px 10px 30px;background:linear-gradient(90deg,transparent,#03050ccc 14%,#03050cf2)}.tale:not(.guide) #tour p{font-size:17px;flex:1}}
 @media(prefers-reduced-motion:reduce){.hot{animation:none!important;transition:none!important}.hot{box-shadow:0 0 0 3px var(--pop)}}
+#tune{max-height:calc(100% - 26px);overflow-y:auto}#tune .cr{flex-basis:100%;margin:2px 0 0;font-size:12px;line-height:1.45;opacity:.85}#tune .cr a{color:inherit}
 </style>
 </head>
 <body>
@@ -132,7 +133,8 @@ body:has(#tour:not([hidden])) #depth{visibility:hidden}#lens{top:70px}
 <label>Space <input id="space" type="range" min="0" max="1" step=".05" value="1"></label>
 <label>Bloom size <input id="bloom" type="range" min="0" max="100" value="55"></label>
 <label>Dive speed <input id="speed" type="range" min="1" max="6" step=".5" value="2"></label>
-<label>Music <input id="vol" type="range" min="0" max="1" step=".05" value=".7"></label></div>
+<label>Music <input id="vol" type="range" min="0" max="1" step=".05" value=".7"></label>
+<p class="cr">Photos: <a href="https://commons.wikimedia.org/wiki/File:Gustav_Herglotz,_Gaston_Julia.jpeg" target="_blank" rel="noopener">Gaston Julia</a> by Konrad Jacobs, MFO (<a href="https://creativecommons.org/licenses/by-sa/2.0/de/deed.en" target="_blank" rel="noopener">CC BY-SA 2.0 DE</a>, cropped). <a href="https://commons.wikimedia.org/wiki/File:Benoit_Mandelbrot,_TED_2010_(3x4_cropped).jpg" target="_blank" rel="noopener">Benoit Mandelbrot</a> by Steve Jurvetson (<a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>).</p></div>
 <section id="tour" hidden aria-label="The story of your word"><div id="dots" aria-hidden="true"></div><h2 id="tt"></h2><p id="tp" aria-live="polite"></p>
 <div class="row"><button id="skip">Skip story</button><span class="sp"></span><button id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><button id="hold" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="pa" d="M9 6v12M15 6v12"/><path class="pl" d="M8 5.500l10 6.500-10 6.500z"/></svg></button><button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button></div></section>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
@@ -142,6 +144,7 @@ body:has(#tour:not([hidden])) #depth{visibility:hidden}#lens{top:70px}
 <script src="voice.js"></script>
 <script src="fractal.js"></script>
 <script src="space.js"></script>
+<script>window.PHOTOS = { julia: { src: "photos/julia.jpg", credit: "Konrad Jacobs, MFO · CC BY-SA 2.0 DE" }, mandelbrot: { src: "photos/mandelbrot.jpg", credit: "Steve Jurvetson · CC BY 2.0" } };</script>
 <script src="film.js"></script>
 <script src="app.js"></script>
 </body>

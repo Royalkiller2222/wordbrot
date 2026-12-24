@@ -49,6 +49,12 @@ The narrator is an AI voice (Google Gemini text-to-speech, voice "Sulafat"), rec
 | `story.js` | What the narrator says, chapter by chapter |
 | `cues.js` | When each caption starts (written by `tools/voice.py`) |
 | `voice.js`, `voice/` | Narration player and recordings |
+| `photos/` | The two photos in the story |
+
+## Photo credits
+
+- [Gaston Julia](https://commons.wikimedia.org/wiki/File:Gustav_Herglotz,_Gaston_Julia.jpeg), by Konrad Jacobs, from the archives of the Mathematisches Forschungsinstitut Oberwolfach (MFO), [CC BY-SA 2.0 DE](https://creativecommons.org/licenses/by-sa/2.0/de/deed.en). Cropped to Julia and enlarged; `photos/julia.jpg` stays under the same license.
+- [Benoit Mandelbrot at TED 2010](https://commons.wikimedia.org/wiki/File:Benoit_Mandelbrot,_TED_2010_(3x4_cropped).jpg), by Steve Jurvetson, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Reduced in size.
 
 ## Background
 

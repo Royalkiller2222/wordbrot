@@ -608,7 +608,7 @@ $('surprise').onclick = () => { let w; do w = WORDS[Math.floor(Math.random() * W
 $('tools').addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { $('word').value = ''; label = ''; build(shapeMask(b.dataset.shape), heard); made(); } });
 $('bloom').addEventListener('change', () => maskNow && build(maskNow, false));
 PALS.forEach((p, i) => { const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', p.name + ' colours'); b.title = p.name; const d = document.createElement('i'); d.style.background = `linear-gradient(135deg,${p.dark ? `${p.c[0]} 0 36%,${p.pop} 36% 66%,${p.c[4]} 66%` : `${p.c[0]} 0 45%,${p.c[3]} 45% 65%,${p.ink} 65%`})`; b.append(d); b.onclick = () => setPal(i, true); $(p.dark ? 'swd' : 'swb').append(b); });
-$('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); $('tune').style.bottom = (innerHeight <= 460 ? 10 : $('dock').offsetHeight + 28) + 'px'; };
+$('tuneb').onclick = () => { const h = $('tune').hidden = !$('tune').hidden; $('tuneb').setAttribute('aria-expanded', !h); const up = $('dock').offsetHeight + 28, over = innerHeight <= 460 || $('tune').scrollHeight + up > innerHeight - 10; $('tune').style.bottom = (over ? innerHeight <= 460 ? 10 : 16 : up) + 'px'; $('tune').style.zIndex = over ? 2 : ''; };
 cv.addEventListener('pointerdown', () => { $('tune').hidden = true; $('tuneb').setAttribute('aria-expanded', false); });
 let quiet = false; try { quiet = localStorage.getItem('wordbrot-mute') === '1'; } catch {} Voice.mute(quiet);
 const showSnd = () => $('snd').setAttribute('aria-pressed', Music.live); showSnd(); Music.onchange = showSnd;   // lit only while sound is really playing

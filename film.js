@@ -40,7 +40,7 @@ const Film = (() => {
   function print(img, iw, ih, x, y, w, name, k, turn, credit) {     // a paper print that drops onto the screen
     if (k <= 0) return; const h = w * ih / iw, m = w * .05, foot = w * .17;
     at(x, y + (1 - k) * -30, .9 + .1 * k, () => { g.globalAlpha *= clamp(k * 1.5); g.shadowColor = '#000a'; g.shadowBlur = 24; g.shadowOffsetY = 8; g.fillStyle = '#f4f1ea'; g.fillRect(-w / 2 - m, -(h + foot) / 2 - m, w + 2 * m, h + foot + 2 * m); g.shadowColor = 'transparent';
-      g.drawImage(img, -w / 2, -(h + foot) / 2 - 0, w, h); const c = { col: '#1c1c22', flat: 1, max: w }; text(name, 0, (h + foot) / 2 - foot * (credit ? .62 : .42), Math.max(12, w * .085), { ...c, head: 1 }); if (credit) text(credit, 0, (h + foot) / 2 - foot * .12, Math.max(8, w * .042), { ...c, col: '#55555f' }); }, turn);
+      g.drawImage(img, -w / 2, -(h + foot) / 2 - 0, w, h); const c = { col: '#1c1c22', flat: 1, max: w }; text(name, 0, (h + foot) / 2 - foot * (credit ? .62 : .42), Math.max(12, w * .085), { ...c, head: 1 }); if (credit) text(credit, 0, (h + foot) / 2 - foot * .12, Math.max(9, w * .05), { ...c, col: '#55555f' }); }, turn);
   }
   const photo = (k, x, y, w, h, name, a, turn) => { if (!has(k)) return false; const i = PHOTO[k], W = Math.min(w, h / (i.naturalHeight / i.naturalWidth + .27)); print(i, i.naturalWidth, i.naturalHeight, x, y, W, name, a, turn, i.credit); return true; };
   // moments of the flight into the word, kept to compare with the original set later
